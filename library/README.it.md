@@ -90,11 +90,14 @@ non esistono come **oggetti figli**:
 
 ## Creare la libreria in CoDeSys
 
-1. *File → New Project → Empty project* (o *Library*). Imposta *Project → Project Information*:
+1. *File → New Project → Libraries* (un modello di libreria, **non** *Empty project*: un progetto vuoto non
+   ha il Library Manager, quindi `TON`/`F_TRIG` della **Standard** non verrebbero trovati). Togli gli
+   eventuali oggetti di esempio del modello. Imposta *Project → Project Information*:
    Title/Namespace/Version/Company come nel manifest.
 2. Aggiungi gli oggetti di `src/` nell'ordine di build sopra (crea i figli di `I_Axis` sotto `FB_AxisCtrl`).
-3. Verifica che la libreria **Standard** sia referenziata (Library Manager) — di solito già presente.
-4. *Build* → zero errori.
+3. Nel Library Manager tieni solo **Standard** (l'unica dipendenza).
+4. *Build → Check all pool objects* → zero errori. (Un semplice *Build* compila solo gli oggetti usati,
+   che in una libreria sono quasi nessuno.)
 5. *File → Save Project as Library* (o *Save as Compiled Library* per una `.compiled-library`
    distribuibile), poi *Install* nel Library Repository.
 
@@ -106,6 +109,11 @@ non esistono come **oggetti figli**:
 3. *Build* → *Save as library* → compare nel *Library Repository*.
 
 ---
+
+> **Verificato** su CODESYS V3.5 SP18 Patch 3 con una build automatica headless: la libreria passa il
+> controllo con 0 errori e 0 warning, si installa come `SML, 0.9.1.0`, e `application/starter` compila
+> contro di essa con il prefisso `SML.` (tipi, enum, `I_Axis` e le costanti `qualified_only`
+> `SML.GVL_SML_CONST.*`).
 
 ## Referenziarla da un'applicazione
 

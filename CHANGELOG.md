@@ -20,6 +20,11 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   which is also when it was executed before. If the application writes `Ctrl.eCmd` and calls a method in the
   same cycle, the method wins.
 
+### Documentation
+- `library/README`: the CODESYS build steps start from a library template (an empty project has no Library
+  Manager, so `Standard` is missing) and use *Check all pool objects*. Library + consumer setup verified on
+  CODESYS SP18.
+
 ### Added
 - Test bench `PRG_Interface_Test`: commands an axis only through `I_Axis`, including a call before the first
   FB call and the method-versus-`Ctrl` priority.

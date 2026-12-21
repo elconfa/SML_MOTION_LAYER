@@ -89,11 +89,13 @@ exist as **child objects**:
 
 ## Build the library in CoDeSys
 
-1. *File → New Project → Empty project* (or *Library*). Set *Project → Project Information*:
-   Title/Namespace/Version/Company as in the manifest.
+1. *File → New Project → Libraries* (a library template, **not** *Empty project*: an empty project has no
+   Library Manager, so `TON`/`F_TRIG` from **Standard** would not resolve). Remove any sample objects of the
+   template. Set *Project → Project Information*: Title/Namespace/Version/Company as in the manifest.
 2. Add the objects from `src/` in the build order above (create the `I_Axis` children under `FB_AxisCtrl`).
-3. Ensure the **Standard** library is referenced (Library Manager) — usually already there.
-4. *Build* → zero errors.
+3. In the Library Manager keep only **Standard** (the only dependency).
+4. *Build → Check all pool objects* → zero errors. (A plain *Build* only compiles objects that are used,
+   which in a library is almost none.)
 5. *File → Save Project as Library* (or *Save as Compiled Library* for a distributable `.compiled-library`),
    then *Install* into the Library Repository.
 
@@ -105,6 +107,10 @@ exist as **child objects**:
 3. *Build* → *Save as library* → it appears in the *Library Repository*.
 
 ---
+
+> **Verified** on CODESYS V3.5 SP18 Patch 3 with an automated headless build: the library checks with 0 errors
+> and 0 warnings, installs as `SML, 0.9.1.0`, and `application/starter` compiles against it with the `SML.`
+> prefix (types, enums, `I_Axis`, and the `qualified_only` constants `SML.GVL_SML_CONST.*`).
 
 ## Reference it from an application
 
