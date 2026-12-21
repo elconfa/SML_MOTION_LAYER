@@ -18,7 +18,7 @@
 PROGRAM PRG_MultiAxis_Test
 VAR
     nAxis : UINT;
-    tStep : TON;
+    nStepCycles : UDINT;   // cycles spent in the current step
     step  : INT;
     xTestDone : BOOL;
 
@@ -41,11 +41,16 @@ FOR nAxis := 1 TO 2 DO
     GVL_AXIS.Data[nAxis].lrJerk         := 10000.0;
 END_FOR
 
-// -- sequence ~300 ms/step ------------------------------------
-tStep(IN := NOT xTestDone, PT := T#300MS);
-IF tStep.Q THEN
-    tStep(IN := FALSE);
-    step := step + 1;
+// -- sequencer: 300 cycles/step = 300 ms of simulated time ----
+// Counted in cycles, not with a timer: the OTG integrates Ctrl.CycleTime
+// per call, so the bench stays deterministic even when the simulation
+// cannot keep the task period in real time (CycleTime must match the task).
+IF NOT xTestDone THEN
+    nStepCycles := nStepCycles + 1;
+    IF nStepCycles >= 300 THEN
+        nStepCycles := 0;
+        step := step + 1;
+    END_IF
 END_IF
 
 CASE step OF

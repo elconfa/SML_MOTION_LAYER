@@ -11,6 +11,9 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   original PLC project. Found by the first automated CODESYS build.
 
 ### Changed
+- Test benches `PRG_LevelB_Test` and `PRG_MultiAxis_Test` advance one step every 300 cycles instead of every
+  300 ms. The OTG integrates `Ctrl.CycleTime` per call, so a timer-based sequence failed whenever the
+  simulation could not keep the task period in real time. The benches are now deterministic.
 - Internal development notes (per-version working changelogs and the OpenSML analysis) are no longer part of the
   public repository. They remain in the git history up to tag `v0.9.0`.
 

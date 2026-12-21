@@ -29,7 +29,7 @@ VAR
 
     // -- sequencer --------------------------------------------
     step  : INT;
-    tStep : TON;
+    nStepCycles : UDINT;   // cycles spent in the current step
 
     // -- observation ------------------------------------------
     eProg   : E_PROGRESS;   // State.eProgress
@@ -54,11 +54,16 @@ Data.lrAcceleration := 1000.0;
 Data.lrDeceleration := 1000.0;
 Data.lrJerk         := 10000.0;
 
-// -- sequencer ~300 ms/step -----------------------------------
-tStep(IN := NOT xTestDone, PT := T#300MS);
-IF tStep.Q THEN
-    tStep(IN := FALSE);
-    step := step + 1;
+// -- sequencer: 300 cycles/step = 300 ms of simulated time ----
+// Counted in cycles, not with a timer: the OTG integrates Ctrl.CycleTime
+// per call, so the bench stays deterministic even when the simulation
+// cannot keep the task period in real time (CycleTime must match the task).
+IF NOT xTestDone THEN
+    nStepCycles := nStepCycles + 1;
+    IF nStepCycles >= 300 THEN
+        nStepCycles := 0;
+        step := step + 1;
+    END_IF
 END_IF
 
 CASE step OF
