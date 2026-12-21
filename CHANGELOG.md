@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 
 ## [Unreleased]
 
+### Fixed
+- `SML_Status`: the standstill threshold was declared with `CONST ... END_CONST`, which is not IEC 61131-3
+  and broke the build on both CODESYS and TwinCAT. It is now a `VAR CONSTANT ... END_VAR` block, as in the
+  original PLC project. Found by the first automated CODESYS build.
+
 ### Changed
 - Internal development notes (per-version working changelogs and the OpenSML analysis) are no longer part of the
   public repository. They remain in the git history up to tag `v0.9.0`.

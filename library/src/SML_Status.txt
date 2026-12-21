@@ -69,9 +69,9 @@ VAR_OUTPUT
     FollowingError             : DINT; // [encoder counts]
 END_VAR
 
-CONST
+VAR CONSTANT
     STANDSTILL_THRESHOLD : DINT := 10; // Velocity units below which axis is "at rest"
-END_CONST
+END_VAR
 
 IF NOT xEnable THEN RETURN; END_IF
 
