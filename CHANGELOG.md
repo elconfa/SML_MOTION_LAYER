@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to SML_MOTION_LAYER are listed here.
+Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API may still change.
+
+## [Unreleased]
+
+### Changed
+- Internal development notes (per-version working changelogs and the OpenSML analysis) are no longer part of the
+  public repository. They remain in the git history up to tag `v0.9.0`.
+
+## [0.9.0] - 2026-09-04
+
+First public baseline.
+
+- Library (`library/src`, namespace `SML`): `FB_AxisCtrl` with the `Ctrl / Data / State / Info` contract and the
+  `I_Axis` interface; CiA402 execution FBs derived from OpenSML (power, reset, homing, profile position,
+  profile velocity, jog, stop, status, diagnostics, touch probe); CSP with the jerk-limited `FB_S7RTT_OTG`;
+  combined state `E_AXIS_STATE` + `E_PROGRESS`; UNION-based MAPPING layer; I/O bridge FBs.
+- Application template (`application/`): multi-axis `MAIN`, starter project, 2-axis example machine,
+  simulation test benches.
+- Documentation in English and Italian.
+- Status: the execution FBs run in production; the layer on top is tested in simulation only.
