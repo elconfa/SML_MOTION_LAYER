@@ -9,6 +9,20 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `SML_Status`: the standstill threshold was declared with `CONST ... END_CONST`, which is not IEC 61131-3
   and broke the build on both CODESYS and TwinCAT. It is now a `VAR CONSTANT ... END_VAR` block, as in the
   original PLC project. Found by the first automated CODESYS build.
+- `FB_AxisCtrl` / `I_Axis`: the interface methods and properties no longer access the FB's `VAR_IN_OUT`
+  contract (`Ctrl`, `Data`, `State`, `Info`). Calling a method before the FB had run once dereferenced
+  unbound references and could stop the PLC; CODESYS flagged it with 32 C0371 warnings. The methods now store
+  the request in an internal buffer that the FB copies into `Ctrl`/`Data` at its next call; the properties and
+  the method results return copies taken at the end of the last call.
+
+### Changed (behavior)
+- A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,
+  which is also when it was executed before. If the application writes `Ctrl.eCmd` and calls a method in the
+  same cycle, the method wins.
+
+### Added
+- Test bench `PRG_Interface_Test`: commands an axis only through `I_Axis`, including a call before the first
+  FB call and the method-versus-`Ctrl` priority.
 
 ### Changed
 - Test benches `PRG_LevelB_Test` and `PRG_MultiAxis_Test` advance one step every 300 cycles instead of every

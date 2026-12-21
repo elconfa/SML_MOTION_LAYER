@@ -7,30 +7,36 @@
    In CoDeSys: create a METHOD / PROPERTY object under FB_AxisCtrl
    for each block below.
 
-   They are SETTERS: they set Ctrl.eCmd (+ Data) and return the
-   current State.eProgress; motion happens on the next cyclic call
-   of the FB body.
+   They are SETTERS: they store the command (+ Data) in an internal
+   buffer and return the progress of the last FB call. The body
+   copies the buffer into Ctrl/Data at its next call, where motion
+   happens. They never access the VAR_IN_OUT contract, so they are
+   safe to call before the first call of the FB.
    ============================================================ *)
 
 //============================================================ METHODS
 METHOD Enable : E_PROGRESS
-Ctrl.eCmd := AXIS_ENABLE;
-Enable    := State.eProgress;
+_eItfCmd := AXIS_ENABLE;
+_xItfReq := TRUE;
+Enable   := _eItfProgress;
 
 //------------------------------------------------------------
 METHOD Disable : E_PROGRESS
-Ctrl.eCmd := AXIS_DISABLE;
-Disable   := State.eProgress;
+_eItfCmd := AXIS_DISABLE;
+_xItfReq := TRUE;
+Disable  := _eItfProgress;
 
 //------------------------------------------------------------
 METHOD Reset : E_PROGRESS
-Ctrl.eCmd := AXIS_RESET;
-Reset     := State.eProgress;
+_eItfCmd := AXIS_RESET;
+_xItfReq := TRUE;
+Reset    := _eItfProgress;
 
 //------------------------------------------------------------
 METHOD Home : E_PROGRESS
-Ctrl.eCmd := AXIS_HOME;
-Home      := State.eProgress;
+_eItfCmd := AXIS_HOME;
+_xItfReq := TRUE;
+Home     := _eItfProgress;
 
 //------------------------------------------------------------
 METHOD MoveAbsolute : E_PROGRESS
@@ -38,10 +44,13 @@ VAR_INPUT
     lrPosition : LREAL;
     lrVelocity : LREAL;
 END_VAR
-Ctrl.eCmd             := AXIS_MOVE_ABS;
-Data.lrTargetPosition := lrPosition;
-Data.lrVelocity       := lrVelocity;
-MoveAbsolute          := State.eProgress;
+_eItfCmd    := AXIS_MOVE_ABS;
+_lrItfPos   := lrPosition;
+_xItfPosReq := TRUE;
+_lrItfVel   := lrVelocity;
+_xItfVelReq := TRUE;
+_xItfReq    := TRUE;
+MoveAbsolute := _eItfProgress;
 
 //------------------------------------------------------------
 METHOD MoveRelative : E_PROGRESS
@@ -49,33 +58,40 @@ VAR_INPUT
     lrDistance : LREAL;
     lrVelocity : LREAL;
 END_VAR
-Ctrl.eCmd             := AXIS_MOVE_REL;
-Data.lrTargetPosition := lrDistance;
-Data.lrVelocity       := lrVelocity;
-MoveRelative          := State.eProgress;
+_eItfCmd    := AXIS_MOVE_REL;
+_lrItfPos   := lrDistance;
+_xItfPosReq := TRUE;
+_lrItfVel   := lrVelocity;
+_xItfVelReq := TRUE;
+_xItfReq    := TRUE;
+MoveRelative := _eItfProgress;
 
 //------------------------------------------------------------
 METHOD MoveVelocity : E_PROGRESS
 VAR_INPUT
     lrVelocity : LREAL;   // signed
 END_VAR
-Ctrl.eCmd       := AXIS_MOVE_VELOCITY;
-Data.lrVelocity := lrVelocity;
-MoveVelocity    := State.eProgress;
+_eItfCmd    := AXIS_MOVE_VELOCITY;
+_lrItfVel   := lrVelocity;
+_xItfVelReq := TRUE;
+_xItfReq    := TRUE;
+MoveVelocity := _eItfProgress;
 
 //------------------------------------------------------------
 METHOD Jog : E_PROGRESS
 VAR_INPUT
     xForward   : BOOL;
     xReverse   : BOOL;
-    lrVelocity : LREAL;   // magnitudo
+    lrVelocity : LREAL;   // magnitude
 END_VAR
-IF    xForward THEN Ctrl.eCmd := AXIS_JOG_POS;
-ELSIF xReverse THEN Ctrl.eCmd := AXIS_JOG_NEG;
-ELSE               Ctrl.eCmd := AXIS_NULL;
+IF    xForward THEN _eItfCmd := AXIS_JOG_POS;
+ELSIF xReverse THEN _eItfCmd := AXIS_JOG_NEG;
+ELSE               _eItfCmd := AXIS_NULL;
 END_IF
-Data.lrVelocity := lrVelocity;
-Jog             := State.eProgress;
+_lrItfVel   := lrVelocity;
+_xItfVelReq := TRUE;
+_xItfReq    := TRUE;
+Jog         := _eItfProgress;
 
 //------------------------------------------------------------
 METHOD MoveFollow : E_PROGRESS   // CSP + OTG
@@ -83,22 +99,26 @@ VAR_INPUT
     lrPosition : LREAL;
     lrVelocity : LREAL;
 END_VAR
-Ctrl.eCmd             := AXIS_MOVE_CSP;
-Data.lrTargetPosition := lrPosition;
-Data.lrVelocity       := lrVelocity;
-MoveFollow            := State.eProgress;
+_eItfCmd    := AXIS_MOVE_CSP;
+_lrItfPos   := lrPosition;
+_xItfPosReq := TRUE;
+_lrItfVel   := lrVelocity;
+_xItfVelReq := TRUE;
+_xItfReq    := TRUE;
+MoveFollow  := _eItfProgress;
 
 //------------------------------------------------------------
 METHOD Stop : E_PROGRESS
-Ctrl.eCmd := AXIS_STOP;
-Stop      := State.eProgress;
+_eItfCmd := AXIS_STOP;
+_xItfReq := TRUE;
+Stop     := _eItfProgress;
 
 //============================================================ PROPERTIES
 PROPERTY Position : LREAL
-// GET:
-Position := Info.lrActualPosition;
+// GET: actual position at the end of the last FB call
+Position := _lrItfActPos;
 
 //------------------------------------------------------------
 PROPERTY Enabled : BOOL
-// GET:
-Enabled := Info.xEnabled;
+// GET: drive enabled at the end of the last FB call
+Enabled := _xItfEnabled;

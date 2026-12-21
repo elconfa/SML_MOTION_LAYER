@@ -149,8 +149,10 @@ Per il TouchProbe (parallelo al moto, non e' un `eCmd`) vedi §6.
 ## 4. Comandare via interfaccia `I_Axis` (metodi)
 
 Alternativa alla struct, utile per coordinatori/librerie. I metodi sono **setter**:
-impostano `Ctrl.eCmd`+`Data` e ritornano l'avanzamento (`E_PROGRESS`). L'esecuzione
-avviene al normale ciclo del FB.
+memorizzano il comando (+ `Data`) e ritornano l'avanzamento (`E_PROGRESS`) dell'ultima
+chiamata del FB. Alla chiamata successiva il FB copia il comando in `Ctrl.eCmd`+`Data` e lo
+esegue. I metodi non toccano mai il contratto `VAR_IN_OUT` del FB, quindi sono sicuri anche
+prima che il FB abbia girato una volta; le property restituiscono i valori dell'ultima chiamata.
 
 ```pascal
 VAR ax : I_Axis; END_VAR
@@ -171,7 +173,8 @@ rPos := ax.Position;      // posizione attuale [unità]
 bOn  := ax.Enabled;       // drive abilitato
 ```
 
-Usa **o** i metodi **o** la struct sullo stesso asse, non entrambi nello stesso ciclo.
+Usa **o** i metodi **o** la struct sullo stesso asse. Se nello stesso ciclo si scrivono
+entrambi, vince il metodo.
 
 ---
 

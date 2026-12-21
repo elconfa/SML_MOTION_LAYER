@@ -25,6 +25,10 @@
 
    ENTRY-POINT: call cyclically. As an alternative to writing
    Ctrl.eCmd, you can use the I_Axis methods (equivalent setters).
+   The methods never touch the VAR_IN_OUT contract: they store the
+   request in an internal buffer that the body copies into Ctrl/Data
+   at its next call, and the properties read copies refreshed at the
+   end of each call. So they are safe even before the first call.
 
    IMPLEMENTS I_Axis.
    ============================================================ *)
@@ -86,7 +90,35 @@ VAR
     // -- combined-state computation ---------------------------
     _eBase : E_AXIS_STATE;
     _eProg : E_PROGRESS;
+
+    // -- I_Axis request buffer (written by the methods) -------
+    _xItfReq    : BOOL;         // a method was called since the last body call
+    _eItfCmd    : E_AXIS_CTRL;  // requested command
+    _xItfPosReq : BOOL;         // _lrItfPos carries a new target position/distance
+    _lrItfPos   : LREAL;
+    _xItfVelReq : BOOL;         // _lrItfVel carries a new velocity
+    _lrItfVel   : LREAL;
+
+    // -- I_Axis read cache (refreshed at the end of the body) -
+    _eItfProgress : E_PROGRESS;
+    _lrItfActPos  : LREAL;
+    _xItfEnabled  : BOOL;
 END_VAR
+
+//------------------------------------------------------------------------------
+// /I_Axis requests: a method call wins over Ctrl written in the same cycle
+//------------------------------------------------------------------------------
+IF _xItfReq THEN
+    Ctrl.eCmd := _eItfCmd;
+    IF _xItfPosReq THEN Data.lrTargetPosition := _lrItfPos; END_IF
+    IF _xItfVelReq THEN Data.lrVelocity       := _lrItfVel; END_IF
+    _xItfReq    := FALSE;
+    _xItfPosReq := FALSE;
+    _xItfVelReq := FALSE;
+END_IF
+//------------------------------------------------------------------------------
+// I_Axis requests/
+//------------------------------------------------------------------------------
 
 //------------------------------------------------------------------------------
 // /input + guards
@@ -389,6 +421,11 @@ State.xError     := _xAnyErr;
 State.xDone      := (_eProg = PROGRESS_DONE);
 
 _eCmdOld := _eCmd;
+
+// I_Axis read cache: what the properties and method results return
+_eItfProgress := State.eProgress;
+_lrItfActPos  := Info.lrActualPosition;
+_xItfEnabled  := Info.xEnabled;
 //------------------------------------------------------------------------------
 // combined state/
 //------------------------------------------------------------------------------
@@ -398,6 +435,6 @@ _eCmdOld := _eCmd;
    METHODS / PROPERTIES of I_Axis
    Real code in  FB_AxisCtrl_METHODS.txt  (to be created as
    METHOD/PROPERTY objects under this FB in CoDeSys).
-   They are setters: they set Ctrl.eCmd (+ Data) and return
-   State.eProgress.
+   They are setters: they buffer the command (+ Data) for the next
+   call of this FB and return the progress of the last call.
    ============================================================ *)

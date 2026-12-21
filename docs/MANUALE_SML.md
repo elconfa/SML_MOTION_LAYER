@@ -147,8 +147,10 @@ For TouchProbe (parallel to motion, not an `eCmd`) see §6.
 
 ## 4. Commanding via the `I_Axis` interface (methods)
 
-An alternative to the struct, handy for coordinators/libraries. The methods are **setters**: they set
-`Ctrl.eCmd`+`Data` and return the progress (`E_PROGRESS`). Execution happens in the FB's normal cycle.
+An alternative to the struct, handy for coordinators/libraries. The methods are **setters**: they store the
+command (+ `Data`) and return the progress (`E_PROGRESS`) of the last FB call. At its next call the FB copies
+the command into `Ctrl.eCmd`+`Data` and executes it. The methods never touch the FB's `VAR_IN_OUT` contract,
+so they are safe even before the FB has run once; the properties return values from the last FB call.
 
 ```pascal
 VAR ax : I_Axis; END_VAR
@@ -169,7 +171,8 @@ rPos := ax.Position;      // actual position [units]
 bOn  := ax.Enabled;       // drive enabled
 ```
 
-Use **either** the methods **or** the struct on the same axis, not both in the same cycle.
+Use **either** the methods **or** the struct on the same axis. If both are written in the same cycle, the
+method wins.
 
 ---
 

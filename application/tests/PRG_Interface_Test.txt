@@ -1,0 +1,111 @@
+(* ============================================================
+   PRG_Interface_Test - FB_AxisCtrl commanded only via I_Axis
+
+   Drives FB_AxisCtrl in xSimulation through the I_Axis methods,
+   with the same mini CiA402 emulator as PRG_LevelB_Test, and
+   verifies:
+     - a method called BEFORE the first call of the FB is safe
+       (the methods buffer the request, they never touch the
+       VAR_IN_OUT contract);
+     - ENABLE -> MoveFollow (CSP) -> Stop reach PROGRESS_DONE;
+     - the properties Position / Enabled match Info;
+     - a method wins over Ctrl.eCmd written in the same cycle.
+
+   Sequencing in cycles (300 cycles/step = 300 ms of simulated
+   time with CycleTime = 1 ms): deterministic in simulation.
+
+   RESULT: xTestPassed = TRUE when all expectations are observed.
+   Development test bench, not part of the library.
+   ============================================================ *)
+
+PROGRAM PRG_Interface_Test
+VAR
+    // -- data contract + FB under test ------------------------
+    Axis  : OpenSML_Axis;
+    Ctrl  : ST_AXIS_CTRL;
+    Data  : ST_MOVE_DATA;
+    State : ST_AXIS_STATE;
+    Info  : ST_AXIS_INFO;
+    Ax    : FB_AxisCtrl;
+    Itf   : I_Axis;
+
+    // -- sequencer --------------------------------------------
+    step        : INT;
+    nStepCycles : UDINT;   // cycles spent in the current step
+    xFirstCycle : BOOL := TRUE;
+
+    // -- observation ------------------------------------------
+    eProg : E_PROGRESS;    // value returned by the last method call
+
+    xSafeBeforeFirstCall : BOOL;   // reached the line after the early call
+    xSeenEnableDone      : BOOL;
+    xSeenFollowDone      : BOOL;
+    xSeenStopDone        : BOOL;
+    xPropsMatch          : BOOL := TRUE;   // properties = Info on every cycle
+    xMethodWins          : BOOL;
+    xTestPassed          : BOOL;
+    xTestDone            : BOOL;
+END_VAR
+
+// -- configuration (every cycle) ------------------------------
+Ctrl.xSimulation    := TRUE;
+Ctrl.xEmergencyStop := TRUE;
+Ctrl.Scale          := 1.0;
+Ctrl.CycleTime      := 0.001;
+Ctrl.PositionWindow := 0.5;
+Data.lrAcceleration := 1000.0;
+Data.lrDeceleration := 1000.0;
+Data.lrJerk         := 10000.0;
+
+Itf := Ax;
+
+// -- early call: before the FB has ever run -------------------
+IF xFirstCycle THEN
+    eProg := Itf.Enable();
+    xSafeBeforeFirstCall := TRUE;
+    xFirstCycle := FALSE;
+END_IF
+
+// -- sequencer: 300 cycles/step -------------------------------
+IF NOT xTestDone THEN
+    nStepCycles := nStepCycles + 1;
+    IF nStepCycles >= 300 THEN
+        nStepCycles := 0;
+        step := step + 1;
+    END_IF
+END_IF
+
+CASE step OF
+    0:  eProg := Itf.Enable();                                       // -> DONE
+    2:  eProg := Itf.MoveFollow(lrPosition := 50.0, lrVelocity := 100.0);  // -> DONE
+    5:  eProg := Itf.Stop();                                         // -> DONE
+    6:  // same cycle: Ctrl says STOP, the method says MoveFollow -> method wins
+        Ctrl.eCmd := AXIS_STOP;
+        eProg := Itf.MoveFollow(lrPosition := 60.0, lrVelocity := 100.0);
+    8:  eProg := Itf.Disable();
+    9:  xTestDone := TRUE;
+END_CASE
+
+// -- FB under test --------------------------------------------
+Ax(Axis := Axis, Ctrl := Ctrl, Data := Data, State := State, Info := Info);
+
+// -- mini CiA402 emulator (after the FB) ----------------------
+Axis.Modes_of_operation_display := Axis.Modes_of_operation;      // the drive echoes the mode
+Axis.StatusWord.0  := Axis.ControlWord.1;                        // ReadyToSwitchOn
+Axis.StatusWord.1  := Axis.ControlWord.0 AND Axis.ControlWord.1; // SwitchedOn
+Axis.StatusWord.2  := Axis.ControlWord.3 AND Axis.StatusWord.1;  // OperationEnabled
+Axis.StatusWord.5  := TRUE;                                      // QuickStop not active
+Axis.StatusWord.10 := Axis.ControlWord.8;                        // standstill when Halt
+
+// -- observation ----------------------------------------------
+IF (State.eCmdActive = AXIS_ENABLE)   AND (State.eProgress = PROGRESS_DONE) THEN xSeenEnableDone := TRUE; END_IF
+IF (State.eCmdActive = AXIS_MOVE_CSP) AND (State.eProgress = PROGRESS_DONE) THEN xSeenFollowDone := TRUE; END_IF
+IF (State.eCmdActive = AXIS_STOP)     AND (State.eProgress = PROGRESS_DONE) THEN xSeenStopDone   := TRUE; END_IF
+IF (step = 6) AND (State.eCmdActive = AXIS_MOVE_CSP) THEN xMethodWins := TRUE; END_IF
+
+IF (Itf.Position <> Info.lrActualPosition) OR (Itf.Enabled <> Info.xEnabled) THEN
+    xPropsMatch := FALSE;
+END_IF
+
+xTestPassed := xSafeBeforeFirstCall AND xSeenEnableDone AND xSeenFollowDone
+               AND xSeenStopDone AND xPropsMatch AND xMethodWins;

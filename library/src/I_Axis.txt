@@ -6,11 +6,13 @@
    implementation. It serves high-level coordinators (in the
    future: CAM/NCI/gearing) to maneuver the axes.
 
-   SEMANTICS: the methods are SETTERS. They set Ctrl.eCmd + Data and
-   return the current progress (State.eProgress). The actual
-   execution happens in the cyclic body of FB_AxisCtrl, which MUST
-   be called every cycle. Use EITHER the methods OR the Ctrl struct,
-   not both at the same time on the same axis.
+   SEMANTICS: the methods are SETTERS. They buffer the command (+ Data)
+   and return the progress of the last call (State.eProgress). The
+   body of FB_AxisCtrl, which MUST be called every cycle, copies the
+   buffer into Ctrl/Data at its next call and executes it. Methods are
+   safe to call before the first call of the FB. Use EITHER the methods
+   OR the Ctrl struct on the same axis; if both are written in the same
+   cycle, the method wins.
 
    Textual representation: in CoDeSys each METHOD/PROPERTY listed
    here is a separate object under the INTERFACE I_Axis.
