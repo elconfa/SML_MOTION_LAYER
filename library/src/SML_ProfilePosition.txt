@@ -104,7 +104,8 @@ CASE iState OF
                     diCmdTarget := diTargetPosition;
                 END_IF
                 xRefValid := FALSE;               // valid again only when this move completes
-                Axis.Target_Position  := diCmdTarget;
+                // Target_Position is written in state 10, with bit 4: the drive may still be
+                // in CSP here, following Target_Position at once (D2)
                 iState := 10;
             ELSIF xExecute OR Axis.StatusWord.3 THEN
                 iState := 999;
@@ -131,6 +132,7 @@ CASE iState OF
         ELSIF Axis.StatusWord.2 AND Axis.Modes_of_operation_display = 1 THEN
             tonMode(IN := FALSE);
             // OperationEnabled in PP mode -> trigger new setpoint (rising edge on bit 4)
+            Axis.Target_Position := diCmdTarget;
             Axis.ControlWord.4 := TRUE;
             xAck := FALSE;
             iState := 20;
