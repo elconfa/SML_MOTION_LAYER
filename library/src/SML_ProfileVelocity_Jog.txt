@@ -32,6 +32,8 @@ END_VAR
 VAR
     xAnyJog : BOOL; // Internal: TRUE if either direction is active
     iState  : INT;
+    tonMode       : TON;            // mode-switch timeout
+    tModeTimeOut  : TIME := T#2S;   // max time for the drive to show PV
 END_VAR
 
 // -- Internal execute: jog active if either direction AND enabled ----------
@@ -53,18 +55,18 @@ CASE iState OF
 
     0: // Idle
         xError := FALSE;
+        tonMode(IN := FALSE); // call, not just assign: a TON only resets when executed
         IF xEnable THEN
             IF xAnyJog AND Axis.StatusWord.1 AND NOT Axis.StatusWord.3 THEN
                 IF Axis.StatusWord.2 AND Axis.Modes_of_operation_display = 3 THEN
                     // M4: fast path - already enabled in PV mode, jog immediately.
                     Axis.Target_Velocity := 0;
                     iState := 20;
-                ELSIF NOT Axis.StatusWord.2 THEN
-                    iState := 10; // SwitchedOn but not OperationEnabled -> mode switch
                 ELSE
-                    // OperationEnabled but wrong mode - drop bit3 to allow mode switch
-                    Axis.ControlWord.3 := FALSE;
-                    // State stays 0; StatusWord.2 drops next cycle -> mode-switch branch fires
+                    // Not enabled, or enabled in another mode: state 10 drops bit 3 for
+                    // the switch and owns it until the switch ends (a jog released
+                    // meanwhile no longer leaves the drive in Switched On)
+                    iState := 10;
                 END_IF
             ELSIF xAnyJog OR Axis.StatusWord.3 THEN
                 iState := 999;
@@ -72,13 +74,25 @@ CASE iState OF
         END_IF
 
     10: // Mode Switch - request PV (mode 3)
+        tonMode(IN := TRUE, PT := tModeTimeOut);
         Axis.Modes_of_operation := 3;
         Axis.ControlWord.3 := (Axis.Modes_of_operation_display = 3);
 
-        IF Axis.StatusWord.3 OR NOT xEnable THEN
+        IF Axis.StatusWord.3 OR NOT xEnable OR tonMode.Q THEN
+            IF xEnable AND NOT Axis.StatusWord.3 THEN
+                // leave the drive as before the mode switch: Operation Enabled in the
+                // mode it shows (CSP: hold the actual position, it follows the target at once)
+                Axis.Modes_of_operation := Axis.Modes_of_operation_display;
+                IF Axis.Modes_of_operation_display = 8 THEN
+                    Axis.Target_Position := Axis.Position_Actual_Value;
+                END_IF
+                Axis.ControlWord.3 := TRUE;
+            END_IF
+            tonMode(IN := FALSE);
             iState := 999;
         ELSIF Axis.StatusWord.2 AND Axis.ControlWord.3 THEN
             Axis.Target_Velocity := 0; // Zero on entry
+            tonMode(IN := FALSE);
             iState := 20;
         END_IF
 

@@ -56,6 +56,15 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   target). If the stop position did not reach the drive (for example a gateway that blocks bit 4 while
   halted), `AXIS_MOVE_REL` after `AXIS_STOP` ran from the old target. Relative moves are now computed by the FB
   and sent as absolute targets (see Changed).
+- `SML_ProfilePosition`, `SML_ProfileVelocity`, `SML_ProfileVelocity_Jog`, `SML_Home`: a mode switch that did
+  not complete left the drive in Switched On (ControlWord bit 3 low) while `Info.xEnabled` stayed TRUE, so the
+  next command failed at once. This happened when the drive refused the mode (the FB timed out) and, in PV and
+  jog, when the command was released in the cycle the FB dropped bit 3. On a failed switch the FB now puts the
+  drive back in Operation Enabled in the mode it shows (in CSP holding the actual position), and PV/jog keep
+  bit 3 until their switch ends.
+- `SML_ProfilePosition`, `SML_ProfileVelocity`, `SML_ProfileVelocity_Jog`: no timeout on the mode switch, so a
+  drive that refused the mode left the command BUSY for ever. They now go to error after `tModeTimeOut`
+  (2 s, as `SML_Home`).
 
 ### Changed (behavior)
 - A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,
@@ -76,6 +85,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   The distance is added to the target of the previous move when that move reached its target, and to the
   actual position otherwise (first move, after a stop, an error, a disable, another mode, or a move not
   completed). The drive's setting for relative moves (0x60F2) no longer matters.
+- A position, velocity or jog command whose mode the drive does not show within 2 s now ends in error
+  (`DIAG_MOVE_ERROR` / `DIAG_VEL_ERROR` / `DIAG_JOG_ERROR`) instead of staying BUSY.
 
 ### Documentation
 - `library/README`: the CODESYS build steps start from a library template (an empty project has no Library
@@ -93,7 +104,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   `PRG_Check_Bridge`, and `PRG_MultiAxis_Test` extended to four axes: 68 checks (`chk*`, each must end TRUE)
   covering enable, quick stop, reset, homing, PP, PV, jog, CSP + OTG, stop, command changes, touch probe,
   state decoding, `I_Axis` versus `Ctrl`, multi-axis and the I/O bridge, plus `DISABLE -> RESET -> ENABLE`
-  and RESET not enabling the drive, relative moves after a stop the drive did not see and after a jog: 73 checks. 9 fail today on known defects that the next fixes address.
+  and RESET not enabling the drive, relative moves after a stop the drive did not see and after a jog, mode refused in PP/PV and a command
+  released before its mode switch: 80 checks. 8 fail today on known defects that the next fixes address.
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

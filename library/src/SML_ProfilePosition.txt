@@ -23,7 +23,8 @@
 
    States:
      0   Idle - wait for enable + execute
-     10  Mode Switch - switch to PP mode 1
+     10  Mode Switch - switch to PP mode 1 (tModeTimeOut -> 999, drive left
+         in Operation Enabled in the mode it shows)
      20  Setpoint active - wait for acknowledge / target / error
      30  Acknowledged - wait for target reached or new execute
      40  Target reached - hold xDone until execute drops
@@ -58,6 +59,8 @@ VAR
     diCmdTarget : DINT; // absolute target sent for the current move
     diRef       : DINT; // reference for relative moves (valid if xRefValid)
     xRefValid   : BOOL; // last move reached diRef and the axis was not moved otherwise
+    tonMode       : TON;            // mode-switch timeout
+    tModeTimeOut  : TIME := T#2S;   // max time for the drive to show PP
 END_VAR
 
 // -- Continuous outputs (updated every cycle while in PP mode) -------------
@@ -82,6 +85,7 @@ CASE iState OF
     0: // Idle
         xDone  := FALSE;
         xError := FALSE;
+        tonMode(IN := FALSE); // call, not just assign: a TON only resets when executed
         // the axis may have been moved by another mode, or not be powered
         IF NOT xEnable OR Axis.Modes_of_operation_display <> 1 THEN
             xRefValid := FALSE;
@@ -108,12 +112,24 @@ CASE iState OF
         END_IF
 
     10: // Mode Switch - request PP (mode 1), re-enable operation when confirmed
+        tonMode(IN := TRUE, PT := tModeTimeOut);
         Axis.Modes_of_operation := 1;
         Axis.ControlWord.3 := (Axis.Modes_of_operation_display = 1);
 
-        IF Axis.StatusWord.3 OR NOT xEnable THEN
+        IF Axis.StatusWord.3 OR NOT xEnable OR tonMode.Q THEN
+            IF xEnable AND NOT Axis.StatusWord.3 THEN
+                // leave the drive as before the mode switch: Operation Enabled in the
+                // mode it shows (CSP: hold the actual position, it follows the target at once)
+                Axis.Modes_of_operation := Axis.Modes_of_operation_display;
+                IF Axis.Modes_of_operation_display = 8 THEN
+                    Axis.Target_Position := Axis.Position_Actual_Value;
+                END_IF
+                Axis.ControlWord.3 := TRUE;
+            END_IF
+            tonMode(IN := FALSE);
             iState := 999;
         ELSIF Axis.StatusWord.2 AND Axis.Modes_of_operation_display = 1 THEN
+            tonMode(IN := FALSE);
             // OperationEnabled in PP mode -> trigger new setpoint (rising edge on bit 4)
             Axis.ControlWord.4 := TRUE;
             xAck := FALSE;

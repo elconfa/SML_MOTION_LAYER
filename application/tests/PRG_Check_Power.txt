@@ -1,7 +1,7 @@
 (* ============================================================
    PRG_Check_Power - regression checks: enable, quick stop, reset, state
 
-   Nine independent axes (FB_AxisCtrl + FB_CiA402_Emu), all run in
+   Twelve independent axes (FB_AxisCtrl + FB_CiA402_Emu), all run in
    parallel; each one plays one case on the shared cycle counter n.
    Every chk* variable must end TRUE.
 
@@ -22,6 +22,12 @@
         timeout), RESET, HOME                    chkHomeModeTimeout, chkResetLeaf, chkHomeAfterReset
      9  drive fault while enabled, DISABLE,
         RESET, ENABLE                            chkDisResetDrive, chkDisResetEnable
+    10  MOVE_ABS with the mode refused (2 s
+        timeout), RESET, MOVE_ABS                chkPpModeTimeout, chkPpModeRestore, chkPpAfterMode
+    11  MOVE_VELOCITY with the mode refused,
+        RESET, MOVE_VELOCITY                     chkPvModeTimeout, chkPvModeRestore, chkPvAfterMode
+    12  MOVE_ABS done, MOVE_VELOCITY for one
+        cycle, NULL (released before the switch) chkCmdDropEnabled
 
    Timing: n counts cycles; the FBs' timeouts run on real time (TON),
    and a cycle never takes less than its 1 ms period, so n ms of the
@@ -31,13 +37,13 @@
 
 PROGRAM PRG_Check_Power
 VAR
-    Axis  : ARRAY[1..9] OF OpenSML_Axis;
-    Ctrl  : ARRAY[1..9] OF ST_AXIS_CTRL;
-    Data  : ARRAY[1..9] OF ST_MOVE_DATA;
-    State : ARRAY[1..9] OF ST_AXIS_STATE;
-    Info  : ARRAY[1..9] OF ST_AXIS_INFO;
-    Ax    : ARRAY[1..9] OF FB_AxisCtrl;
-    Emu   : ARRAY[1..9] OF FB_CiA402_Emu;
+    Axis  : ARRAY[1..12] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..12] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..12] OF ST_MOVE_DATA;
+    State : ARRAY[1..12] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..12] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..12] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..12] OF FB_CiA402_Emu;
     i     : INT;
     n     : UDINT;           // bench cycle
 
@@ -63,12 +69,19 @@ VAR
     chkHomeAfterReset   : BOOL;
     chkDisResetDrive    : BOOL;
     chkDisResetEnable   : BOOL;
+    chkPpModeTimeout    : BOOL;
+    chkPpModeRestore    : BOOL;
+    chkPpAfterMode      : BOOL;
+    chkPvModeTimeout    : BOOL;
+    chkPvModeRestore    : BOOL;
+    chkPvAfterMode      : BOOL;
+    chkCmdDropEnabled   : BOOL;
 
     xTestDone : BOOL;
 END_VAR
 
 IF n = 0 THEN
-    FOR i := 1 TO 9 DO
+    FOR i := 1 TO 12 DO
         Ctrl[i].xSimulation    := FALSE;
         Ctrl[i].Scale          := 1.0;
         Ctrl[i].CycleTime      := 0.001;
@@ -207,8 +220,48 @@ IF n = 2500 THEN
                          AND (Emu[9].iState = 4);
 END_IF
 
+// -- 10/11: PP / PV with the mode refused, reset, retry ----------
+FOR i := 10 TO 11 DO
+    IF n = 1 THEN Ctrl[i].eCmd := AXIS_ENABLE; Data[i].lrTargetPosition := 20.0; END_IF
+    IF n = 300 THEN
+        Emu[i].xInjectModeRefused := TRUE;
+        IF i = 10 THEN Ctrl[i].eCmd := AXIS_MOVE_ABS; ELSE Ctrl[i].eCmd := AXIS_MOVE_VELOCITY; END_IF
+    END_IF
+    IF n = 2600 THEN
+        // after the 2 s timeout: error, and the drive back in Operation Enabled
+        IF i = 10 THEN
+            chkPpModeTimeout := State[i].xError AND (State[i].DiagCode = DIAG_MOVE_ERROR);
+            chkPpModeRestore := (Emu[i].iState = 4) AND Info[i].xEnabled;
+        ELSE
+            chkPvModeTimeout := State[i].xError AND (State[i].DiagCode = DIAG_VEL_ERROR);
+            chkPvModeRestore := (Emu[i].iState = 4) AND Info[i].xEnabled;
+        END_IF
+        Emu[i].xInjectModeRefused := FALSE;
+        Ctrl[i].eCmd := AXIS_RESET;
+    END_IF
+    IF n = 3000 THEN
+        IF i = 10 THEN Ctrl[i].eCmd := AXIS_MOVE_ABS; ELSE Ctrl[i].eCmd := AXIS_MOVE_VELOCITY; END_IF
+    END_IF
+    IF n = 3900 THEN
+        IF i = 10 THEN
+            chkPpAfterMode := State[i].xDone AND NOT State[i].xError AND (Info[i].lrActualPosition = 20.0);
+        ELSE
+            chkPvAfterMode := State[i].xDone AND NOT State[i].xError AND (Emu[i].lrVelocity = 50.0);
+        END_IF
+    END_IF
+END_FOR
+
+// -- 12: a command released before its mode switch ---------------
+IF n = 1 THEN Ctrl[12].eCmd := AXIS_ENABLE; Data[12].lrTargetPosition := 20.0; END_IF
+IF n = 200 THEN Ctrl[12].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 1500 THEN Ctrl[12].eCmd := AXIS_MOVE_VELOCITY; END_IF
+IF n = 1501 THEN Ctrl[12].eCmd := AXIS_NULL; END_IF
+IF n = 2500 THEN
+    chkCmdDropEnabled := Info[12].xEnabled AND (Emu[12].iState = 4) AND NOT State[12].xError;
+END_IF
+
 // -- axes and drives -------------------------------------------
-FOR i := 1 TO 9 DO
+FOR i := 1 TO 12 DO
     Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
     Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
 END_FOR

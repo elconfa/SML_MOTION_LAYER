@@ -86,11 +86,20 @@ CASE iState OF
         Axis.ControlWord.3 := (Axis.Modes_of_operation_display = 6);
 
         IF Axis.StatusWord.3 OR NOT xEnable OR tonMode.Q THEN
-            tonMode.IN := FALSE;
+            IF xEnable AND NOT Axis.StatusWord.3 THEN
+                // leave the drive as before the mode switch: Operation Enabled in the
+                // mode it shows (CSP: hold the actual position, it follows the target at once)
+                Axis.Modes_of_operation := Axis.Modes_of_operation_display;
+                IF Axis.Modes_of_operation_display = 8 THEN
+                    Axis.Target_Position := Axis.Position_Actual_Value;
+                END_IF
+                Axis.ControlWord.3 := TRUE;
+            END_IF
+            tonMode(IN := FALSE);
             iState := 999;
         ELSIF Axis.StatusWord.2 AND Axis.ControlWord.3 THEN
             // OperationEnabled confirmed in Homing mode
-            tonMode.IN := FALSE;
+            tonMode(IN := FALSE);
             xBusy := TRUE;
             xStarted := FALSE;
             xSent    := FALSE;
