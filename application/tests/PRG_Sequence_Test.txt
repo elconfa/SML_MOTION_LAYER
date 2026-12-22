@@ -3,8 +3,9 @@
 
    Runs FB_AxisCtrl against the CiA402 drive emulator FB_CiA402_Emu and checks
    sequences where a leaf FB kept stale state from the previous command:
-     H  HOME, then HOME again more than 2 s later  -> second homing done, no error
-        (SML_Home: mode-switch timer never reset)
+     H  HOME, then HOME again more than 2 s later  -> second homing done, no error,
+        and the drive really started it (SML_Home: mode-switch timer never reset;
+        bit 12 left over from the first homing gave DONE before Start Homing was sent)
      P  two MOVE_ABS in a row                      -> DONE only after the drive
         acknowledged the setpoint and reached it (SML_ProfilePosition: stale bit 10)
      J  JOG_POS, then MOVE_VELOCITY                -> the velocity setpoint is written
@@ -51,7 +52,7 @@ VAR
 
     // -- observation ------------------------------------------
     nHomeDone     : INT;    // completed homings
-    nHomeStarts   : UDINT;  // homings the drive actually started (info only)
+    nHomeStarts   : UDINT;  // homings the drive actually started
     xHomeErr      : BOOL;   // error seen during a homing
     nPpDone       : INT;    // completed PP moves
     xPpDoneOld    : BOOL;
@@ -156,7 +157,7 @@ IF Tp.xError THEN xTpErr := TRUE; END_IF
 IF Tp.xDone_R AND NOT xTpDoneOld THEN nTpCaptures := nTpCaptures + 1; END_IF
 xTpDoneOld := Tp.xDone_R;
 
-xPassH := (nHomeDone = 2) AND NOT xHomeErr;
+xPassH := (nHomeDone = 2) AND NOT xHomeErr AND (nHomeStarts = 2);
 xPassP := (nPpDone = 2) AND NOT xPpFalseDone;
 xPassJ := (diVelAfterJog = -80);
 xPassV := (step > 9) AND (diVelAtEnable = 0);

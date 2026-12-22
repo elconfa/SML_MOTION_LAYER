@@ -17,6 +17,10 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `SML_Home`: homing failed immediately when repeated more than 2 s after the previous one, until the PLC was
   restarted. The mode-switch and stall timers were reset by assigning `IN := FALSE` without calling them, so
   they kept running. State 0 now calls both timers.
+- `SML_Home`: a repeated homing reported DONE without reaching the drive. Bits 10 and 12 were still set from
+  the previous homing, so the FB finished in the cycle it raised Start Homing and cleared it again before it
+  was sent. DONE now needs the drive to show this homing in progress (bits 10/12 not both set), or, for a drive
+  that homes within one cycle, Start Homing sent and the position already at the home offset.
 - `SML_ProfileVelocity`: **unexpected motion.** After `AXIS_MOVE_VELOCITY` the FB stayed active and kept
   writing the old velocity to `Target_Velocity` when the command changed. `AXIS_STOP` holds the axis only with
   the Halt bit, so the next command (for example `AXIS_ENABLE`) released the Halt and the axis accelerated

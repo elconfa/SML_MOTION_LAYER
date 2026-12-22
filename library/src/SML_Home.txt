@@ -44,6 +44,8 @@ VAR
     tonStall   : TON;  // Stall watchdog
     tonMode    : TON;  // Mode-switch timeout guard
     Pos_Old    : DINT; // Previous-cycle position for stall detection
+    xStarted   : BOOL; // the drive showed this homing in progress (bits 10/12 not both set)
+    xSent      : BOOL; // Start Homing has been on the bus for at least one cycle
 END_VAR
 
 CASE iState OF
@@ -90,6 +92,8 @@ CASE iState OF
             // OperationEnabled confirmed in Homing mode
             tonMode.IN := FALSE;
             xBusy := TRUE;
+            xStarted := FALSE;
+            xSent    := FALSE;
             iState := 20;
         END_IF
 
@@ -100,6 +104,7 @@ CASE iState OF
         // Pos_Old updated AFTER timer call so comparison is current-vs-previous.
         tonStall(IN := (Axis.Position_Actual_Value = Pos_Old), PT := tStallTimeout);
         Pos_Old := Axis.Position_Actual_Value;
+        IF NOT (Axis.StatusWord.10 AND Axis.StatusWord.12) THEN xStarted := TRUE; END_IF
 
         IF Axis.StatusWord.3 OR NOT xEnable THEN
             // Drive fault or operator abort
@@ -109,13 +114,19 @@ CASE iState OF
             // Axis hasn't moved for tStallTimeout -> stalled or misconfigured
             tonStall.IN := FALSE;
             iState := 999;
-        ELSIF Axis.StatusWord.10 AND Axis.StatusWord.12 THEN
-            // Target Reached (bit 10) AND Home Attained (bit 12) = success
+        ELSIF Axis.StatusWord.10 AND Axis.StatusWord.12
+              AND (xStarted OR (xSent AND Axis.Position_Actual_Value = diHomeOffset)) THEN
+            // Target Reached (bit 10) AND Home Attained (bit 12) = success, but only for THIS
+            // homing: bit 12 stays set from a previous homing until the drive starts the new
+            // one. Accept it once the drive showed the homing in progress, or, for a drive
+            // that homes within one cycle (methods 35/37), once Start Homing was sent and the
+            // position already equals the home offset.
             tonStall.IN := FALSE;
             Axis.ControlWord.4   := FALSE;               // Deassert Start Homing
             Axis.Target_Position := Axis.Position_Actual_Value; // Prevent position jump
             iState := 30;
         END_IF
+        xSent := TRUE; // from the next cycle on, Start Homing has reached the drive
 
     30: // Done - hold xDone until xExecute drops
         xDone := TRUE;
