@@ -20,8 +20,14 @@
      Bit 1  Rising-edge data captured
      Bit 2  Falling-edge data captured
 
-   IMPROVEMENT vs Confa: added tCaptureTimeout so states 20/30
-   don't wait forever if the trigger never fires.
+   IMPROVEMENT vs Confa: added tCaptureTimeout so a capture
+   doesn't wait forever if the trigger never fires.
+
+   States: 0 idle -> 10 probe enabled -> 999 error.
+   In state 10 the rising and the falling latch are two INDEPENDENT
+   channels (both can be armed together, as for a pulse width):
+     0 idle -> 1 armed, waiting for the edge (timeout) -> 2 captured,
+     result held until the capture input drops -> 0
    ============================================================ *)
 
 FUNCTION_BLOCK SML_TouchProbe
@@ -47,9 +53,12 @@ VAR_OUTPUT
     eProgress                : E_PROGRESS; // Level A: unified progress (projection of iState)
 END_VAR
 VAR
-    iState     : INT;
-    tonEnable  : TON; // Waits for probe hardware to confirm enabled
-    tonCapture : TON; // Guards against trigger never arriving
+    iState      : INT;
+    iChR, iChF  : INT; // rising / falling channel: 0 idle, 1 armed, 2 captured
+    tonEnable   : TON; // Waits for probe hardware to confirm enabled
+    tonCaptureR : TON; // Guards against the rising edge never arriving
+    tonCaptureF : TON; // Guards against the falling edge never arriving
+    tCapPT      : TIME; // capture timeout actually used (0 = none)
 END_VAR
 
 // -- Enable/disable Touch Probe hardware every cycle -----------------------
@@ -90,96 +99,71 @@ CASE iState OF
             END_IF
         END_IF
 
-    10: // Armed - wait for rising or falling capture request
+    10: // Probe enabled - two independent capture channels
+        tCapPT := SEL(tCaptureTimeout = T#0S, tCaptureTimeout, T#999999S);
         IF Axis.StatusWord.3 OR NOT xEnable THEN
             iState := 999;
-        ELSIF xRisingCapture THEN
-            Axis.TouchProbe_ControlWord.4 := TRUE; // Arm rising-edge latch
-            xBusy := TRUE;
-            tonCapture(IN := FALSE); // call, not just assign: a TON only resets when executed
-            iState := 20;
-        ELSIF xFallingCapture THEN
-            Axis.TouchProbe_ControlWord.5 := TRUE; // Arm falling-edge latch
-            xBusy := TRUE;
-            tonCapture(IN := FALSE);
-            iState := 30;
         ELSIF NOT xExecute OR NOT Axis.TouchProbe_StatusWord.0 THEN
             Axis.TouchProbe_ControlWord.4 := FALSE;
             Axis.TouchProbe_ControlWord.5 := FALSE;
+            iChR := 0; iChF := 0;
             iState := 0;
+        ELSE
+            // -- rising channel ------------------------------------------------
+            CASE iChR OF
+                0: IF xRisingCapture THEN
+                       Axis.TouchProbe_ControlWord.4 := TRUE; // Arm rising-edge latch
+                       tonCaptureR(IN := FALSE); // call, not just assign: a TON only resets when executed
+                       iChR := 1;
+                   END_IF
+                1: tonCaptureR(IN := TRUE, PT := tCapPT);
+                   IF Axis.TouchProbe_StatusWord.1 THEN
+                       TouchProbe_Rising_Value       := Axis.TouchProbe_Rising_Value;
+                       Axis.TouchProbe_ControlWord.4 := FALSE;
+                       xDone_R := TRUE;
+                       iChR := 2; // Hold result until xRisingCapture drops
+                   ELSIF tonCaptureR.Q THEN
+                       iState := 999; // Trigger did not arrive within timeout
+                   END_IF
+                2: IF NOT xRisingCapture THEN
+                       TouchProbe_Rising_Value := 0;
+                       xDone_R := FALSE;
+                       iChR := 0;
+                   END_IF
+            END_CASE
+
+            // -- falling channel -----------------------------------------------
+            CASE iChF OF
+                0: IF xFallingCapture THEN
+                       Axis.TouchProbe_ControlWord.5 := TRUE; // Arm falling-edge latch
+                       tonCaptureF(IN := FALSE);
+                       iChF := 1;
+                   END_IF
+                1: tonCaptureF(IN := TRUE, PT := tCapPT);
+                   IF Axis.TouchProbe_StatusWord.2 THEN
+                       TouchProbe_Falling_Value      := Axis.TouchProbe_Falling_Value;
+                       Axis.TouchProbe_ControlWord.5 := FALSE;
+                       xDone_F := TRUE;
+                       iChF := 2; // Hold result until xFallingCapture drops
+                   ELSIF tonCaptureF.Q THEN
+                       iState := 999;
+                   END_IF
+                2: IF NOT xFallingCapture THEN
+                       TouchProbe_Falling_Value := 0;
+                       xDone_F := FALSE;
+                       iChF := 0;
+                   END_IF
+            END_CASE
         END_IF
-
-    20: // Wait for rising-edge trigger
-        // Capture timeout: if trigger never arrives, error (skip if tCaptureTimeout=0)
-        tonCapture(IN := TRUE,
-                   PT := SEL(tCaptureTimeout = T#0S, tCaptureTimeout, T#999999S));
-
-        IF Axis.StatusWord.3 OR NOT xEnable THEN
-            iState := 999;
-        ELSIF tonCapture.Q THEN
-            // Trigger did not arrive within timeout
-            tonCapture.IN := FALSE;
-            iState := 999;
-        ELSIF Axis.TouchProbe_StatusWord.1 THEN
-            // Rising edge captured
-            TouchProbe_Rising_Value       := Axis.TouchProbe_Rising_Value;
-            Axis.TouchProbe_ControlWord.4 := FALSE;
-            tonCapture.IN := FALSE;
-            xDone_R := TRUE;
-            iState := 40; // Hold result until xRisingCapture drops
-        ELSIF NOT xExecute OR NOT Axis.TouchProbe_StatusWord.0 THEN
-            Axis.TouchProbe_ControlWord.4 := FALSE;
-            Axis.TouchProbe_ControlWord.5 := FALSE;
-            tonCapture.IN := FALSE;
-            iState := 0;
-        END_IF
-
-    30: // Wait for falling-edge trigger
-        tonCapture(IN := TRUE,
-                   PT := SEL(tCaptureTimeout = T#0S, tCaptureTimeout, T#999999S));
-
-        IF Axis.StatusWord.3 OR NOT xEnable THEN
-            iState := 999;
-        ELSIF tonCapture.Q THEN
-            tonCapture.IN := FALSE;
-            iState := 999;
-        ELSIF Axis.TouchProbe_StatusWord.2 THEN
-            // Falling edge captured
-            TouchProbe_Falling_Value      := Axis.TouchProbe_Falling_Value;
-            Axis.TouchProbe_ControlWord.5 := FALSE;
-            tonCapture.IN := FALSE;
-            xDone_F := TRUE;
-            iState := 50;
-        ELSIF NOT xExecute OR NOT Axis.TouchProbe_StatusWord.0 THEN
-            Axis.TouchProbe_ControlWord.4 := FALSE;
-            Axis.TouchProbe_ControlWord.5 := FALSE;
-            tonCapture.IN := FALSE;
-            iState := 0;
-        END_IF
-
-    40: // Rising result hold - wait for application to drop xRisingCapture
-        IF Axis.StatusWord.3 OR NOT xEnable THEN
-            iState := 999;
-        ELSIF NOT xRisingCapture THEN
-            TouchProbe_Rising_Value := 0;
-            xBusy := FALSE; xDone_R := FALSE;
-            iState := 10;
-        END_IF
-
-    50: // Falling result hold - wait for application to drop xFallingCapture
-        IF Axis.StatusWord.3 OR NOT xEnable THEN
-            iState := 999;
-        ELSIF NOT xFallingCapture THEN
-            TouchProbe_Falling_Value := 0;
-            xBusy := FALSE; xDone_F := FALSE;
-            iState := 10;
-        END_IF
+        xBusy := (iState = 10) AND ((iChR <> 0) OR (iChF <> 0));
 
     999:
-        tonEnable.IN  := FALSE; tonCapture.IN := FALSE;
-        tonEnable(PT := tEnableTimeout); tonCapture(PT := tCaptureTimeout);
+        tonEnable(IN := FALSE);
+        tonCaptureR(IN := FALSE);
+        tonCaptureF(IN := FALSE);
         Axis.TouchProbe_ControlWord.4 := FALSE;
         Axis.TouchProbe_ControlWord.5 := FALSE;
+        iChR := 0; iChF := 0;
         xBusy := FALSE; xError := TRUE;
         IF NOT xExecute OR xReset THEN
             xError := FALSE;

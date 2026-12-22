@@ -68,6 +68,10 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `SML_ProfilePosition`: **position jump** when a PP move followed a CSP move. The FB wrote the new target to
   `Target_Position` in the cycle it started, while the drive was still enabled in CSP and followed it at once.
   The target is now written together with the new-setpoint bit, once the drive shows PP.
+- `SML_TouchProbe`: with the rising and the falling capture armed together only the rising edge was captured
+  (the two captures were alternative states), so a pulse width could not be measured (`PLC_APP` measures this
+  way). The two latches are now independent channels, each with its own capture timeout; inputs and outputs
+  are unchanged.
 
 ### Changed (behavior)
 - A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,
@@ -108,7 +112,7 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   covering enable, quick stop, reset, homing, PP, PV, jog, CSP + OTG, stop, command changes, touch probe,
   state decoding, `I_Axis` versus `Ctrl`, multi-axis and the I/O bridge, plus `DISABLE -> RESET -> ENABLE`
   and RESET not enabling the drive, relative moves after a stop the drive did not see and after a jog, mode refused in PP/PV and a command
-  released before its mode switch: 80 checks. 7 fail today on known defects that the next fixes address.
+  released before its mode switch: 80 checks. 6 fail today on known defects that the next fixes address.
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.
