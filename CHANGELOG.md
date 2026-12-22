@@ -34,6 +34,19 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   (velocity, then a relative move).
 - `SML_TouchProbe`: the capture timeout was never reset between captures (same `IN := FALSE` without a call),
   so after a first capture the following ones could fail with a timeout. Arming a capture now calls the timer.
+- `SML_Stop`: **unexpected motion.** `AXIS_STOP` during a PP move only held the axis with the Halt bit; CiA402
+  does not cancel a halted positioning, so the next command released the Halt and the axis went on to the old
+  target. Once the axis is at standstill in PP, `SML_Stop` now sends the actual position as the new setpoint
+  (absolute, "change set immediately"). This also makes `AXIS_MOVE_REL` after a stop start from the stop
+  position instead of the old target.
+- `SML_Stop`: `AXIS_STOP` from a velocity move reported DONE at once, with the axis still running: StatusWord
+  bit 10 means "velocity reached" in PV and was still set. In PV the FB now waits for bit 12 (speed = 0); in the
+  other modes it still uses bit 10.
+- `SML_Reset`: when idle it cleared ControlWord bit 7 every cycle, after `SML_Power`, so the fault reset of
+  `SML_Power` never reached the drive: `AXIS_ENABLE` with a latched drive fault stayed in error. It now clears
+  bit 7 only when it starts its own reset.
+- `FB_AxisCtrl`: `AXIS_RESET` did not clear an error of `SML_Power` (drive fault while enabled, enable
+  timeout), so the axis stayed in error until `AXIS_DISABLE`. `AXIS_RESET` now also clears it.
 
 ### Changed (behavior)
 - A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,
@@ -44,6 +57,12 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   that relied on the axis running on after switching to `AXIS_NULL` must keep `AXIS_MOVE_VELOCITY` active.
 - `AXIS_MOVE_ABS` / `AXIS_MOVE_REL` report DONE only after the drive acknowledged the setpoint (StatusWord
   bit 12), which every CiA402 drive does in PP mode.
+- `AXIS_RESET` no longer enables the drive. Before, it counted as a command that implies enable, so a RESET
+  after `AXIS_DISABLE` powered the drive again. Now RESET keeps the drive as it is when only a motion FB is in
+  error (an enabled axis stays enabled), and leaves it disabled after an error of `SML_Power`: send
+  `AXIS_ENABLE` (or a motion command) afterwards. `DISABLE -> RESET -> ENABLE` works as before.
+- After `AXIS_STOP` in PP, releasing the Halt no longer resumes the interrupted move (see Fixed). `AXIS_STOP`
+  in PP reports DONE a few cycles later, after the drive acknowledged the stop position.
 
 ### Documentation
 - `library/README`: the CODESYS build steps start from a library template (an empty project has no Library
@@ -60,8 +79,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - Regression benches `PRG_Check_Power`, `PRG_Check_Motion`, `PRG_Check_Csp`, `PRG_Check_Probe`, `PRG_Check_Itf`,
   `PRG_Check_Bridge`, and `PRG_MultiAxis_Test` extended to four axes: 68 checks (`chk*`, each must end TRUE)
   covering enable, quick stop, reset, homing, PP, PV, jog, CSP + OTG, stop, command changes, touch probe,
-  state decoding, `I_Axis` versus `Ctrl`, multi-axis and the I/O bridge. 18 checks fail today on known defects
-  that the next fixes address.
+  state decoding, `I_Axis` versus `Ctrl`, multi-axis and the I/O bridge, plus `DISABLE -> RESET -> ENABLE`
+  and RESET not enabling the drive: 71 checks. 11 fail today on known defects that the next fixes address.
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

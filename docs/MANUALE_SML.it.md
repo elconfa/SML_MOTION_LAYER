@@ -81,7 +81,7 @@ Imposti `Ctrl.eCmd` al valore voluto. La colonna "DONE quando" dice quando
 | `AXIS_NULL` | nessun comando; mantiene lo stato | — | — | l'asse resta com'è (idle o in errore) |
 | `AXIS_ENABLE` | abilita il drive (Power on) | — | `Info.xEnabled` | equivale a MC_Power |
 | `AXIS_DISABLE` | disabilita il drive | — | drive non abilitato | Shutdown CiA402 |
-| `AXIS_RESET` | reset fault (drive + FB) | — | fault sparito | equivale a MC_Reset |
+| `AXIS_RESET` | reset fault (drive + FB) | — | fault sparito | equivale a MC_Reset; non abilita: dopo un errore del drive/di Power il drive resta disabilitato fino ad `AXIS_ENABLE` |
 | `AXIS_HOME` | homing | `HomeOffset` (in Ctrl) | homing completato | MC_Home |
 | `AXIS_MOVE_ABS` | move assoluto (PP) | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrDeceleration` | target raggiunto | MC_MoveAbsolute |
 | `AXIS_MOVE_REL` | move relativo (PP) | come sopra (`lrTargetPosition` = distanza) | target raggiunto | MC_MoveRelative |
@@ -89,7 +89,7 @@ Imposti `Ctrl.eCmd` al valore voluto. La colonna "DONE quando" dice quando
 | `AXIS_JOG_POS` | jog positivo (tenuto) | `lrVelocity` (magnitudo) | — (moto continuo) | MC_Jog + |
 | `AXIS_JOG_NEG` | jog negativo (tenuto) | `lrVelocity` (magnitudo) | — (moto continuo) | MC_Jog − |
 | `AXIS_MOVE_CSP` | inseguimento CSP+OTG jerk-limited | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrJerk` | entro `PositionWindow` | ri-targettabile **online** |
-| `AXIS_STOP` | Halt (decelerazione controllata) | — | asse fermo | MC_Halt |
+| `AXIS_STOP` | Halt (decelerazione controllata) | — | asse fermo | MC_Halt; in PP il movimento interrotto viene annullato (il comando successivo non lo riprende) |
 
 **Regole d'oro**
 - Per **abilitare** basta un qualsiasi comando ≠ `AXIS_NULL`/`AXIS_DISABLE`

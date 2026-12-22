@@ -131,12 +131,17 @@ IF Ctrl.xSimulation THEN
     Axis.Position_Actual_Value := Axis.Target_Position;  // mirror in simulation
 END_IF
 
-// enable latch: any command != NULL/DISABLE implies enable
+// enable latch: any command != NULL/DISABLE/RESET implies enable.
+// RESET leaves the latch as it is (a leaf-FB error keeps the drive
+// enabled), but clears it when SML_Power is in error: SML_Power leaves
+// its error only when its request drops, and the drive stays disabled
+// until the next command that implies enable.
+_xReset := (_eCmd = AXIS_RESET);
 IF    _eCmd = AXIS_DISABLE THEN _bEnableReq := FALSE;
+ELSIF _xReset              THEN IF _xPowerErr THEN _bEnableReq := FALSE; END_IF
 ELSIF _eCmd <> AXIS_NULL   THEN _bEnableReq := TRUE;
 END_IF
 
-_xReset        := (_eCmd = AXIS_RESET);
 _xMotionEnable := _xEnabled AND Ctrl.xEmergencyStop;
 
 // user units -> drive raw units (see scaling note in ST_MOVE_DATA)

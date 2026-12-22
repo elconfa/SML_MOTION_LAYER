@@ -1,7 +1,7 @@
 (* ============================================================
    PRG_Check_Power - regression checks: enable, quick stop, reset, state
 
-   Eight independent axes (FB_AxisCtrl + FB_CiA402_Emu), all run in
+   Nine independent axes (FB_AxisCtrl + FB_CiA402_Emu), all run in
    parallel; each one plays one case on the shared cycle counter n.
    Every chk* variable must end TRUE.
 
@@ -14,11 +14,14 @@
         Disabled), then release                  chkQsStops, chkQsNotEnabled, chkQsRecover
      5  same, drive option 6 (stays in Quick Stop
         Active)                                  chkQs6Stops, chkQs6Recover
-     6  drive fault while enabled, RESET, ENABLE chkFaultState, chkResetDrive, chkEnableAfterReset
+     6  drive fault while enabled, RESET, ENABLE chkFaultState, chkResetDrive, chkResetNoEnable,
+                                                 chkEnableAfterReset
      7  following error in velocity, RESET,
         ENABLE                                   chkFeError, chkResetFe, chkEnableAfterFe
      8  HOME with the mode refused (leaf FB
         timeout), RESET, HOME                    chkHomeModeTimeout, chkResetLeaf, chkHomeAfterReset
+     9  drive fault while enabled, DISABLE,
+        RESET, ENABLE                            chkDisResetDrive, chkDisResetEnable
 
    Timing: n counts cycles; the FBs' timeouts run on real time (TON),
    and a cycle never takes less than its 1 ms period, so n ms of the
@@ -28,13 +31,13 @@
 
 PROGRAM PRG_Check_Power
 VAR
-    Axis  : ARRAY[1..8] OF OpenSML_Axis;
-    Ctrl  : ARRAY[1..8] OF ST_AXIS_CTRL;
-    Data  : ARRAY[1..8] OF ST_MOVE_DATA;
-    State : ARRAY[1..8] OF ST_AXIS_STATE;
-    Info  : ARRAY[1..8] OF ST_AXIS_INFO;
-    Ax    : ARRAY[1..8] OF FB_AxisCtrl;
-    Emu   : ARRAY[1..8] OF FB_CiA402_Emu;
+    Axis  : ARRAY[1..9] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..9] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..9] OF ST_MOVE_DATA;
+    State : ARRAY[1..9] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..9] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..9] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..9] OF FB_CiA402_Emu;
     i     : INT;
     n     : UDINT;           // bench cycle
 
@@ -50,6 +53,7 @@ VAR
     chkQs6Recover       : BOOL;
     chkFaultState       : BOOL;
     chkResetDrive       : BOOL;
+    chkResetNoEnable    : BOOL;
     chkEnableAfterReset : BOOL;
     chkFeError          : BOOL;
     chkResetFe          : BOOL;
@@ -57,12 +61,14 @@ VAR
     chkHomeModeTimeout  : BOOL;
     chkResetLeaf        : BOOL;
     chkHomeAfterReset   : BOOL;
+    chkDisResetDrive    : BOOL;
+    chkDisResetEnable   : BOOL;
 
     xTestDone : BOOL;
 END_VAR
 
 IF n = 0 THEN
-    FOR i := 1 TO 8 DO
+    FOR i := 1 TO 9 DO
         Ctrl[i].xSimulation    := FALSE;
         Ctrl[i].Scale          := 1.0;
         Ctrl[i].CycleTime      := 0.001;
@@ -144,6 +150,7 @@ END_IF
 IF n = 1500 THEN
     chkResetDrive := (State[6].eCmdActive = AXIS_RESET) AND State[6].xDone AND NOT State[6].xError
                      AND (Emu[6].iState <> 7);
+    chkResetNoEnable := NOT Info[6].xEnabled AND (Emu[6].iState = 1);
     Ctrl[6].eCmd := AXIS_ENABLE;
 END_IF
 IF n = 2500 THEN
@@ -184,8 +191,24 @@ IF n = 4000 THEN
     xTestDone := TRUE;
 END_IF
 
+// -- 9: drive fault, DISABLE, RESET, ENABLE ---------------------
+IF n = 1 THEN Ctrl[9].eCmd := AXIS_ENABLE; END_IF
+IF n = 300 THEN Emu[9].xInjectFault := TRUE; END_IF
+IF n = 310 THEN Emu[9].xInjectFault := FALSE; END_IF
+IF n = 600 THEN Ctrl[9].eCmd := AXIS_DISABLE; END_IF
+IF n = 700 THEN Ctrl[9].eCmd := AXIS_RESET; END_IF
+IF n = 1500 THEN
+    chkDisResetDrive := (State[9].eCmdActive = AXIS_RESET) AND State[9].xDone AND NOT State[9].xError
+                        AND NOT Info[9].xEnabled AND (Emu[9].iState = 1);
+    Ctrl[9].eCmd := AXIS_ENABLE;
+END_IF
+IF n = 2500 THEN
+    chkDisResetEnable := State[9].xDone AND Info[9].xEnabled AND NOT State[9].xError
+                         AND (Emu[9].iState = 4);
+END_IF
+
 // -- axes and drives -------------------------------------------
-FOR i := 1 TO 8 DO
+FOR i := 1 TO 9 DO
     Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
     Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
 END_FOR

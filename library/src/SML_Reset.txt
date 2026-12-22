@@ -34,11 +34,12 @@ END_VAR
 
 CASE iState OF
 
-    0: // Idle - pre-clear bit 7, wait for execute
-        Axis.ControlWord.7 := FALSE; // Rising edge requires bit7 to start at 0
+    0: // Idle - wait for execute; bit 7 is left alone here, so that a
+       // fault reset pulsed by SML_Power still reaches the drive
         xDone  := FALSE;
         xError := FALSE;
         IF xExecute THEN
+            Axis.ControlWord.7 := FALSE; // Rising edge requires bit7 to start at 0
             iState := 10;
         END_IF
 

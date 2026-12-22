@@ -11,9 +11,26 @@
    For an emergency HARD stop use xEmergencyStop = FALSE via
    SML_Power (sets ControlWord bit 2 = 0 -> quick-stop deceleration).
 
-   xStopped: TRUE when Halt is active AND the drive reports that
-   velocity has reached zero.  StatusWord bit 10 meaning is
-   operating-mode dependent - verify against your drive datasheet.
+   xStopped: TRUE when Halt is active AND the drive reports standstill.
+   The standstill bit depends on the mode shown by the drive:
+     PV (3)      StatusWord bit 12 "speed = 0" (bit 10 there means
+                 "velocity reached" and is still set when Halt starts)
+     other modes StatusWord bit 10 (with Halt = 1: "velocity 0")
+
+   PP (mode 1): a halted positioning is NOT cancelled by CiA402 - when
+   Halt drops, the drive resumes toward the old target. So, once the
+   axis is at standstill, this FB sends the actual position as a new
+   setpoint (absolute, bit 5 "change set immediately", bit 4/12
+   handshake): releasing Halt then leaves the axis where it stopped.
+   xStopped is set after the drive acknowledges it (or after tTimeOut,
+   if the drive does not take setpoints while halted).
+
+   States (while xStop = TRUE; xStop = FALSE always returns to 0):
+     0   Halt asserted
+     10  Wait for standstill
+     20  PP: bit 4 low, wait for bit 12 low
+     21  PP: bit 4 high, wait for bit 12 (acknowledge)
+     30  Stopped
    ============================================================ *)
 
 FUNCTION_BLOCK SML_Stop
@@ -27,15 +44,78 @@ VAR_OUTPUT
     xStopped : BOOL; // TRUE when Halt active and drive reports standstill
     eProgress : E_PROGRESS; // Level A: unified progress
 END_VAR
+VAR
+    iState   : INT;
+    xStill   : BOOL;               // standstill bit for the displayed mode
+    tonAck   : TON;
+    tTimeOut : TIME := T#500MS;    // max wait for the PP setpoint acknowledge
+END_VAR
 
 // -- Halt bit (ControlWord bit 8) - every cycle ----------------------------
 Axis.ControlWord.8 := xStop;
 
-// -- Standstill confirmation -----------------------------------------------
-// Only meaningful while xStop is active.
-// Bit 10 = "Target Reached" in PP mode, "At Velocity" in PV mode,
-// and "Drive Halted" / "Speed Zero" on many drives in Halt condition.
-xStopped := xStop AND Axis.StatusWord.10;
+IF Axis.Modes_of_operation_display = 3 THEN
+    xStill := Axis.StatusWord.12;   // PV: speed = 0
+ELSE
+    xStill := Axis.StatusWord.10;   // Halt = 1: velocity 0
+END_IF
+
+IF NOT xStop THEN
+    IF (iState = 20) OR (iState = 21) THEN
+        Axis.ControlWord.4 := FALSE;   // abandon an unfinished handshake
+        Axis.ControlWord.5 := FALSE;
+    END_IF
+    xStopped := FALSE;
+    tonAck(IN := FALSE);
+    iState := 0;
+ELSE
+    CASE iState OF
+
+        0: // Halt just asserted
+            xStopped := FALSE;
+            iState := 10;
+
+        10: // Wait for standstill
+            IF xStill THEN
+                IF Axis.Modes_of_operation_display = 1 THEN
+                    // PP: replace the halted setpoint with the actual position
+                    Axis.Target_Position := Axis.Position_Actual_Value;
+                    Axis.ControlWord.5   := TRUE;    // change set immediately
+                    Axis.ControlWord.6   := FALSE;   // absolute
+                    Axis.ControlWord.4   := FALSE;
+                    tonAck(IN := FALSE);
+                    iState := 20;
+                ELSE
+                    iState := 30;
+                END_IF
+            END_IF
+
+        20: // PP: bit 4 low until the previous acknowledge is gone
+            Axis.ControlWord.4 := FALSE;
+            tonAck(IN := TRUE, PT := tTimeOut);
+            IF NOT Axis.StatusWord.12 THEN
+                iState := 21;
+            ELSIF tonAck.Q THEN
+                Axis.ControlWord.5 := FALSE;
+                tonAck(IN := FALSE);
+                iState := 30;
+            END_IF
+
+        21: // PP: new setpoint (rising bit 4), wait for the acknowledge
+            Axis.ControlWord.4 := TRUE;
+            tonAck(IN := TRUE, PT := tTimeOut);
+            IF Axis.StatusWord.12 OR tonAck.Q THEN
+                Axis.ControlWord.4 := FALSE;
+                Axis.ControlWord.5 := FALSE;
+                tonAck(IN := FALSE);
+                iState := 30;
+            END_IF
+
+        30: // Stopped
+            xStopped := xStill;
+
+    END_CASE
+END_IF
 
 // -- Level A: unified progress projection (E_PROGRESS) --------------
 IF    NOT xStop  THEN eProgress := PROGRESS_INVALID;
