@@ -4,8 +4,8 @@
 
    Simulation harness for the multi-axis orchestration. It uses the
    real GVL_AXIS arrays and runs the SAME logic as MAIN, plus:
-     - configuration/stimulus in xSimulation,
-     - inline CiA402 emulator on the axes under test,
+     - configuration/stimulus,
+     - FB_CiA402_Emu on the axes under test,
      - INDEPENDENCE check (different commands in parallel).
 
    Axes under test: 1 (MOVE_CSP) and 2 (JOG_POS) at the same time.
@@ -18,6 +18,7 @@
 PROGRAM PRG_MultiAxis_Test
 VAR
     nAxis : UINT;
+    Emu   : ARRAY[1..2] OF FB_CiA402_Emu;   // drives of the axes under test
     nStepCycles : UDINT;   // cycles spent in the current step
     step  : INT;
     xTestDone : BOOL;
@@ -31,7 +32,7 @@ END_VAR
 
 // -- configuration of axes under test (1 and 2), every cycle --
 FOR nAxis := 1 TO 2 DO
-    GVL_AXIS.Ctrl[nAxis].xSimulation    := TRUE;
+    GVL_AXIS.Ctrl[nAxis].xSimulation    := FALSE;   // FB_CiA402_Emu plays the drive
     GVL_AXIS.Ctrl[nAxis].xEmergencyStop := TRUE;
     GVL_AXIS.Ctrl[nAxis].Scale          := 1.0;
     GVL_AXIS.Ctrl[nAxis].CycleTime      := 0.001;
@@ -76,14 +77,9 @@ FOR nAxis := 1 TO GVL_App.MAX_AXIS DO
         Info  := GVL_AXIS.Info[nAxis]);
 END_FOR
 
-// -- mini CiA402 emulator for the axes under test -------------
+// -- drives of the axes under test ---------------------------
 FOR nAxis := 1 TO 2 DO
-    GVL_AXIS.Axis[nAxis].Modes_of_operation_display := GVL_AXIS.Axis[nAxis].Modes_of_operation;
-    GVL_AXIS.Axis[nAxis].StatusWord.0  := GVL_AXIS.Axis[nAxis].ControlWord.1;
-    GVL_AXIS.Axis[nAxis].StatusWord.1  := GVL_AXIS.Axis[nAxis].ControlWord.0 AND GVL_AXIS.Axis[nAxis].ControlWord.1;
-    GVL_AXIS.Axis[nAxis].StatusWord.2  := GVL_AXIS.Axis[nAxis].ControlWord.3 AND GVL_AXIS.Axis[nAxis].StatusWord.1;
-    GVL_AXIS.Axis[nAxis].StatusWord.5  := TRUE;
-    GVL_AXIS.Axis[nAxis].StatusWord.10 := GVL_AXIS.Axis[nAxis].ControlWord.8;
+    Emu[nAxis](Axis := GVL_AXIS.Axis[nAxis], lrCycleTime := GVL_AXIS.Ctrl[nAxis].CycleTime);
 END_FOR
 
 // -- observation: independence + expected results -------------

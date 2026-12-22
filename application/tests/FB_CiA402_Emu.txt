@@ -1,0 +1,400 @@
+(* ============================================================
+   FB_CiA402_Emu - CiA402 drive emulator for the test benches
+
+   Plays the drive behind an OpenSML_Axis: reads the outputs the PLC
+   writes (ControlWord, mode, targets, profile, touch-probe control) and
+   writes the inputs a real drive would send back (StatusWord, mode
+   display, actual position/velocity, error code, touch-probe status).
+   Call it once per cycle AFTER the FB under test, with the same cycle
+   time as Ctrl.CycleTime: the PLC then sees the answer one cycle later,
+   as on a bus. Not part of the library.
+
+   DEVICE CONTROL (0x6040 -> 0x6041), strict CiA402:
+     Not Ready -> Switch On Disabled (automatic)
+     Switch On Disabled --Shutdown 0110--> Ready to Switch On
+     Ready --Switch On 0111--> Switched On   (or --1111--> Operation Enabled)
+     Switched On --Enable Operation 1111--> Operation Enabled
+     Operation Enabled --0111--> Switched On, --0110--> Ready,
+                       --bit 2 = 0--> Quick Stop Active
+     any --bit 1 = 0--> Switch On Disabled
+     Quick Stop Active: decelerates with lrQuickStopDec, then
+       iQuickStopOption < 5 -> Switch On Disabled;  5..8 -> stays, 1111 -> Operation Enabled
+     Fault Reaction Active (one cycle) -> Fault --rising bit 7--> Switch On Disabled
+       (only once the cause is gone: xInjectFault and xInjectCommLost FALSE)
+   StatusWord bit 4 (voltage enabled) from Ready to Fault Reaction, bit 9 (remote) always.
+
+   MODES (Modes_of_operation_display follows the request after nModeDelay cycles):
+     1 PP  rising bit 4 -> after nAckDelay cycles the setpoint is taken
+           (bit 6 = relative to the previous target), bit 12 = acknowledge while
+           bit 4 stays high, bit 10 = target reached; trapezoid with
+           Profile_Velocity / _Acceleration / _Deceleration; every setpoint is
+           immediate (bit 5 ignored).
+     3 PV  ramp to Target_Velocity, bit 10 = velocity reached, bit 12 = speed zero.
+     6 HM  rising bit 4 -> moves lrHomeDistance at lrHomeVelocity (ramp
+           lrHomeAcc), then the
+           position becomes Home_Offset and bits 10 + 12 are set; bit 12 stays
+           set until the next homing starts (as on real drives); bit 4 falling
+           while homing = interrupted (bit 10 = 1, bit 12 = 0).
+     8 CSP the position follows Target_Position (limited by lrMaxVelocity).
+     Halt (bit 8) in every mode: decelerate to 0, bit 10 = 1 at standstill.
+     Outside Operation Enabled the power stage is off: velocity 0 at once.
+
+   TOUCH PROBE 1 (0x60B8 -> 0x60B9): bit 0 enables (status bit 0), bit 4/5 arm
+   the latch on the rising/falling edge of xProbeInput (status bit 1/2, value =
+   actual position); a latch clears when its arm bit drops.
+
+   FAULT INJECTION (inputs, documented below):
+     xInjectFault           rising: fault with uiFaultCode in Error_Code
+     xInjectFollowingError  StatusWord bit 13 while TRUE in Operation Enabled
+     xInjectHomeStall       homing starts but the axis never moves or attains home
+     xInjectModeRefused     the mode display does not follow a new request
+     xInjectCommLost        inputs frozen (nothing written to Axis); the drive
+                            faults with Error_Code 16#8700 and the PLC sees it
+                            when the communication returns
+   ============================================================ *)
+
+FUNCTION_BLOCK FB_CiA402_Emu
+VAR_IN_OUT
+    Axis : OpenSML_Axis;
+END_VAR
+VAR_INPUT
+    lrCycleTime      : LREAL := 0.001;     // [s] per call: the same as Ctrl.CycleTime
+    nModeDelay       : INT   := 2;         // cycles before the mode display follows a request
+    nAckDelay        : INT   := 2;         // PP: cycles from bit 4 rising to the setpoint acknowledge
+    lrMaxVelocity    : LREAL := 100000.0;  // [counts/s] limit in every mode
+    lrDefaultAcc     : LREAL := 10000.0;   // [counts/s2] when Profile_Acceleration/_Deceleration = 0
+    lrQuickStopDec   : LREAL := 100000.0;  // [counts/s2] deceleration in Quick Stop Active
+    iQuickStopOption : INT   := 2;         // 0x605A: < 5 -> Switch On Disabled after the stop
+    lrHomeVelocity   : LREAL := 1000.0;    // [counts/s] homing speed
+    lrHomeDistance   : LREAL := 100.0;     // [counts] travel until home is found
+    lrHomeAcc        : LREAL := 10000.0;   // [counts/s2] homing acceleration (0x609A, not in the PDO)
+    xProbeInput      : BOOL;               // simulated touch-probe input
+
+    // -- fault injection --------------------------------------
+    xInjectFault          : BOOL;           // rising edge: drive fault
+    uiFaultCode           : UINT := 16#2310; // Error_Code for xInjectFault (overcurrent)
+    xInjectFollowingError : BOOL;           // StatusWord bit 13
+    xInjectHomeStall      : BOOL;           // homing never moves / never attains
+    xInjectModeRefused    : BOOL;           // mode display frozen
+    xInjectCommLost       : BOOL;           // inputs frozen, drive faults (16#8700)
+END_VAR
+VAR_OUTPUT
+    iState     : INT;    // 0 NotReady, 1 SwitchOnDisabled, 2 Ready, 3 SwitchedOn,
+                         // 4 OperationEnabled, 5 QuickStopActive, 6 FaultReaction, 7 Fault
+    lrPosition : LREAL;  // [counts]
+    lrVelocity : LREAL;  // [counts/s]
+    xPpReached : BOOL := TRUE;  // PP: the last accepted setpoint has been reached
+    nSetpoints : UDINT;  // PP setpoints accepted
+    nHomings   : UDINT;  // homings started
+    nFaults    : UDINT;  // faults entered
+END_VAR
+VAR
+    cw          : UINT;   // ControlWord of this cycle
+    tpcw        : UINT;   // TouchProbe_ControlWord of this cycle
+    tpsw        : UINT;   // TouchProbe_StatusWord being built
+    sw          : UINT;   // StatusWord being built
+    uiErr       : UINT;   // Error_Code
+    iMode       : SINT;   // active mode (= display)
+    nModeCnt    : INT;
+    xCw4Old     : BOOL;
+    xCw7Old     : BOOL;
+    xFaultOld   : BOOL;
+    xProbeOld   : BOOL;
+    xOpEnOld    : BOOL;
+    xOpEn       : BOOL;
+    xHalt       : BOOL;
+    xCw4Rise    : BOOL;
+    xShutdown   : BOOL;
+    xSwitchOn   : BOOL;
+    xEnableOp   : BOOL;
+    xDisVolt    : BOOL;
+    xQuickStop  : BOOL;
+    xQsStopped  : BOOL;
+    nAckCnt     : INT;    // PP: cycles to the acknowledge, 0 = none pending
+    xAck        : BOOL;   // PP: setpoint acknowledged
+    lrPpTarget  : LREAL;  // PP: target being followed [counts]
+    xHoming     : BOOL;
+    xHomed      : BOOL;   // homing attained, kept until the next homing
+    lrHomeLeft  : LREAL;
+    xSw10       : BOOL;
+    xSw12       : BOOL;
+    lrVelCmd    : LREAL;
+    lrVMax      : LREAL;
+    lrAcc       : LREAL;
+    lrDec       : LREAL;
+    lrRate      : LREAL;
+    lrStep      : LREAL;
+    lrDist      : LREAL;
+    lrPrevDist  : LREAL;
+END_VAR
+
+// -------------------------------------------------------------
+//  Faults: injected, or communication lost
+// -------------------------------------------------------------
+IF ((xInjectFault AND NOT xFaultOld) OR xInjectCommLost) AND (iState <> 6) AND (iState <> 7) THEN
+    IF xInjectCommLost THEN uiErr := 16#8700; ELSE uiErr := uiFaultCode; END_IF
+    iState  := 6;
+    nFaults := nFaults + 1;
+END_IF
+xFaultOld := xInjectFault;
+
+IF xInjectCommLost THEN
+    // no frame from the PLC and none to it: the drive stops on its own
+    IF iState = 6 THEN iState := 7; END_IF
+    lrVelocity := 0.0;
+    RETURN;
+END_IF
+
+cw   := Axis.ControlWord;
+tpcw := Axis.TouchProbe_ControlWord;
+
+// -------------------------------------------------------------
+//  Device control state machine
+// -------------------------------------------------------------
+xShutdown  := (cw AND 16#0087) = 16#0006;   // 0xxx x110
+xSwitchOn  := (cw AND 16#008F) = 16#0007;   // 0xxx 0111 (also Disable Operation)
+xEnableOp  := (cw AND 16#008F) = 16#000F;   // 0xxx 1111
+xDisVolt   := (cw AND 16#0082) = 16#0000;   // 0xxx xx0x
+xQuickStop := (cw AND 16#0086) = 16#0002;   // 0xxx x01x
+
+CASE iState OF
+    0:  iState := 1;
+    1:  IF xShutdown THEN iState := 2; END_IF
+    2:  IF xDisVolt OR xQuickStop THEN iState := 1;
+        ELSIF xSwitchOn THEN iState := 3;
+        ELSIF xEnableOp THEN iState := 4;
+        END_IF
+    3:  IF xDisVolt OR xQuickStop THEN iState := 1;
+        ELSIF xShutdown THEN iState := 2;
+        ELSIF xEnableOp THEN iState := 4;
+        END_IF
+    4:  IF xDisVolt THEN iState := 1;
+        ELSIF xQuickStop THEN iState := 5; xQsStopped := FALSE;
+        ELSIF xShutdown THEN iState := 2;
+        ELSIF xSwitchOn THEN iState := 3;
+        END_IF
+    5:  IF xDisVolt THEN iState := 1;
+        ELSIF xQsStopped AND (iQuickStopOption < 5) THEN iState := 1;
+        ELSIF xQsStopped AND xEnableOp THEN iState := 4;
+        END_IF
+    6:  iState := 7;
+    7:  IF cw.7 AND NOT xCw7Old AND NOT xInjectFault THEN
+            iState := 1;
+            uiErr  := 0;
+        END_IF
+END_CASE
+xCw7Old := cw.7;
+
+xOpEn := (iState = 4);
+xHalt := cw.8;
+
+// -------------------------------------------------------------
+//  Mode of operation: the display follows after nModeDelay cycles
+// -------------------------------------------------------------
+IF Axis.Modes_of_operation <> iMode THEN
+    IF NOT xInjectModeRefused THEN
+        nModeCnt := nModeCnt + 1;
+        IF nModeCnt >= nModeDelay THEN
+            iMode    := Axis.Modes_of_operation;
+            nModeCnt := 0;
+            lrPpTarget := lrPosition; xPpReached := TRUE;   // no pending profile
+            nAckCnt := 0; xAck := FALSE; xHoming := FALSE;
+        END_IF
+    END_IF
+ELSE
+    nModeCnt := 0;
+END_IF
+
+// entering Operation Enabled: hold where the axis is
+IF xOpEn AND NOT xOpEnOld THEN
+    lrPpTarget := lrPosition; xPpReached := TRUE;
+    nAckCnt := 0; xAck := FALSE; xHoming := FALSE;
+END_IF
+xOpEnOld := xOpEn;
+
+// -------------------------------------------------------------
+//  Motion
+// -------------------------------------------------------------
+xCw4Rise := cw.4 AND NOT xCw4Old;
+xCw4Old  := cw.4;
+
+IF Axis.Profile_Acceleration = 0 THEN lrAcc := lrDefaultAcc; ELSE lrAcc := UDINT_TO_LREAL(Axis.Profile_Acceleration); END_IF
+IF Axis.Profile_Deceleration = 0 THEN lrDec := lrDefaultAcc; ELSE lrDec := UDINT_TO_LREAL(Axis.Profile_Deceleration); END_IF
+IF iMode = 6 THEN lrAcc := lrHomeAcc; lrDec := lrHomeAcc; END_IF   // homing has its own ramp
+lrVelCmd := 0.0;
+xSw10 := FALSE;
+xSw12 := FALSE;
+
+IF iState = 5 THEN
+    // Quick Stop Active: ramp down with the quick-stop deceleration
+    lrStep := lrQuickStopDec * lrCycleTime;
+    IF lrVelocity > lrStep THEN lrVelocity := lrVelocity - lrStep;
+    ELSIF lrVelocity < -lrStep THEN lrVelocity := lrVelocity + lrStep;
+    ELSE lrVelocity := 0.0; xQsStopped := TRUE;
+    END_IF
+    lrPosition := lrPosition + lrVelocity * lrCycleTime;
+
+ELSIF NOT xOpEn THEN
+    lrVelocity := 0.0;                       // power stage off
+
+ELSIF (iMode = 8) AND NOT xHalt THEN
+    // CSP: follow the target, limited by the maximum velocity
+    lrStep := DINT_TO_LREAL(Axis.Target_Position) - lrPosition;
+    lrStep := LIMIT(-lrMaxVelocity * lrCycleTime, lrStep, lrMaxVelocity * lrCycleTime);
+    lrPosition := lrPosition + lrStep;
+    lrVelocity := lrStep / lrCycleTime;
+    xSw10 := TRUE;
+    xSw12 := TRUE;                            // drive follows the command value
+
+ELSE
+    // profile modes: compute the velocity command
+    CASE iMode OF
+        1:  // PP: new setpoint handshake
+            IF xCw4Rise THEN
+                IF nAckDelay <= 0 THEN nAckCnt := 1; ELSE nAckCnt := nAckDelay; END_IF
+            END_IF
+            IF nAckCnt > 0 THEN
+                nAckCnt := nAckCnt - 1;
+                IF nAckCnt = 0 THEN
+                    IF cw.6 THEN
+                        lrPpTarget := lrPpTarget + DINT_TO_LREAL(Axis.Target_Position);
+                    ELSE
+                        lrPpTarget := DINT_TO_LREAL(Axis.Target_Position);
+                    END_IF
+                    xAck       := TRUE;
+                    xPpReached := FALSE;
+                    nSetpoints := nSetpoints + 1;
+                END_IF
+            END_IF
+            IF NOT cw.4 THEN xAck := FALSE; END_IF
+
+            lrVMax := MIN(UDINT_TO_LREAL(Axis.Profile_Velocity), lrMaxVelocity);
+            lrDist := lrPpTarget - lrPosition;
+            IF NOT xPpReached THEN
+                lrVelCmd := MIN(lrVMax, SQRT(2.0 * lrDec * ABS(lrDist)));
+                IF lrDist < 0.0 THEN lrVelCmd := -lrVelCmd; END_IF
+            END_IF
+
+        3:  // PV
+            lrVelCmd := LIMIT(-lrMaxVelocity, DINT_TO_LREAL(Axis.Target_Velocity), lrMaxVelocity);
+
+        6:  // HM
+            IF xCw4Rise THEN
+                xHoming    := TRUE;
+                xHomed     := FALSE;
+                lrHomeLeft := lrHomeDistance;
+                nHomings   := nHomings + 1;
+            ELSIF NOT cw.4 THEN
+                xHoming := FALSE;                 // interrupted
+            END_IF
+            IF xHoming AND NOT xInjectHomeStall THEN
+                lrVelCmd := MIN(lrHomeVelocity, lrMaxVelocity);
+            END_IF
+    END_CASE
+    IF xHalt THEN lrVelCmd := 0.0; END_IF
+
+    // ramp: accelerate with lrAcc, slow down (or reverse) with lrDec
+    IF (ABS(lrVelCmd) > ABS(lrVelocity)) AND (lrVelCmd * lrVelocity >= 0.0) THEN
+        lrRate := lrAcc;
+    ELSE
+        lrRate := lrDec;
+    END_IF
+    lrStep := lrRate * lrCycleTime;
+    IF lrVelocity < lrVelCmd - lrStep THEN lrVelocity := lrVelocity + lrStep;
+    ELSIF lrVelocity > lrVelCmd + lrStep THEN lrVelocity := lrVelocity - lrStep;
+    ELSE lrVelocity := lrVelCmd;
+    END_IF
+
+    lrPrevDist := lrPpTarget - lrPosition;
+    lrPosition := lrPosition + lrVelocity * lrCycleTime;
+
+    CASE iMode OF
+        1:  // PP: arrival (crossing the target, or close and slow)
+            IF NOT xPpReached AND NOT xHalt THEN
+                lrDist := lrPpTarget - lrPosition;
+                IF (lrDist * lrPrevDist <= 0.0)
+                   OR ((ABS(lrDist) < 0.5) AND (ABS(lrVelocity) <= 2.0 * lrDec * lrCycleTime)) THEN
+                    lrPosition := lrPpTarget;
+                    lrVelocity := 0.0;
+                    xPpReached := TRUE;
+                END_IF
+            END_IF
+            IF xHalt THEN xSw10 := (lrVelocity = 0.0); ELSE xSw10 := xPpReached; END_IF
+            xSw12 := xAck;
+
+        3:  // PV
+            xSw10 := ABS(lrVelocity - lrVelCmd) < 0.5;
+            xSw12 := ABS(lrVelocity) < 0.5;
+
+        6:  // HM
+            IF xHoming THEN
+                lrHomeLeft := lrHomeLeft - ABS(lrVelocity) * lrCycleTime;
+                IF lrHomeLeft <= 0.0 THEN
+                    xHoming    := FALSE;
+                    xHomed     := TRUE;
+                    lrPosition := DINT_TO_LREAL(Axis.Home_Offset);
+                    lrVelocity := 0.0;
+                END_IF
+            END_IF
+            xSw10 := NOT xHoming AND (ABS(lrVelocity) < 0.5);
+            xSw12 := xHomed;
+
+    ELSE
+        xSw10 := (lrVelocity = 0.0);
+    END_CASE
+END_IF
+
+// -------------------------------------------------------------
+//  Touch probe 1
+// -------------------------------------------------------------
+IF tpcw.0 THEN
+    tpsw.0 := TRUE;
+    IF xProbeInput AND NOT xProbeOld AND tpcw.4 AND NOT tpsw.1 THEN
+        tpsw.1 := TRUE;
+        Axis.TouchProbe_Rising_Value := LREAL_TO_DINT(lrPosition);
+    END_IF
+    IF NOT xProbeInput AND xProbeOld AND tpcw.5 AND NOT tpsw.2 THEN
+        tpsw.2 := TRUE;
+        Axis.TouchProbe_Falling_Value := LREAL_TO_DINT(lrPosition);
+    END_IF
+    IF NOT tpcw.4 THEN tpsw.1 := FALSE; END_IF
+    IF NOT tpcw.5 THEN tpsw.2 := FALSE; END_IF
+ELSE
+    tpsw := 0;
+END_IF
+xProbeOld := xProbeInput;
+
+// -------------------------------------------------------------
+//  StatusWord and actual values
+// -------------------------------------------------------------
+CASE iState OF
+    1:  sw := 16#0040;   // Switch On Disabled
+    2:  sw := 16#0031;   // Ready to Switch On (+ voltage)
+    3:  sw := 16#0033;   // Switched On
+    4:  sw := 16#0037;   // Operation Enabled
+    5:  sw := 16#0017;   // Quick Stop Active (bit 5 = 0)
+    6:  sw := 16#001F;   // Fault Reaction Active
+    7:  sw := 16#0008;   // Fault
+ELSE
+    sw := 0;             // Not Ready to Switch On
+END_CASE
+sw := sw OR 16#0200;     // remote
+IF (iState = 4) OR (iState = 5) THEN
+    IF xSw10 THEN sw := sw OR 16#0400; END_IF
+    IF xSw12 THEN sw := sw OR 16#1000; END_IF
+    IF xInjectFollowingError AND (iState = 4) THEN sw := sw OR 16#2000; END_IF
+ELSIF lrVelocity = 0.0 THEN
+    sw := sw OR 16#0400; // standstill
+END_IF
+
+Axis.StatusWord                   := sw;
+Axis.Modes_of_operation_display   := iMode;
+Axis.Position_Actual_Value        := LREAL_TO_DINT(lrPosition);
+Axis.Velocity_Actual_Value        := LREAL_TO_DINT(lrVelocity);
+Axis.Error_Code                   := uiErr;
+Axis.TouchProbe_StatusWord        := tpsw;
+IF xInjectFollowingError THEN
+    Axis.Following_Error_Actual_Value := 100000;
+ELSE
+    Axis.Following_Error_Actual_Value := 0;
+END_IF

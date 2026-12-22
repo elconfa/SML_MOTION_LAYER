@@ -30,7 +30,7 @@ Tre oggetti pronti da incollare in un progetto nuovo che **referenzia la libreri
   standby e pipelining. Vedi `../docs/MANUALE_SML.md` (Appendici A/B).
 
 ## `tests/`
-Banchi di simulazione con emulatore CiA402 (Livello A / B / multi-asse).
+Banchi di simulazione (Livello A / B / multi-asse / interfaccia / sequenze) sull'emulatore di drive CiA402 `FB_CiA402_Emu`.
 Eseguire UN banco AL POSTO di `MAIN` nel task (non entrambi).
 
 ## Come usarlo

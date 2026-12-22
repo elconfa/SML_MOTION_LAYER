@@ -1,8 +1,8 @@
 (* ============================================================
    PRG_Interface_Test - FB_AxisCtrl commanded only via I_Axis
 
-   Drives FB_AxisCtrl in xSimulation through the I_Axis methods,
-   with the same mini CiA402 emulator as PRG_LevelB_Test, and
+   Drives FB_AxisCtrl through the I_Axis methods, against the
+   CiA402 drive emulator FB_CiA402_Emu, and
    verifies:
      - a method called BEFORE the first call of the FB is safe
        (the methods buffer the request, they never touch the
@@ -27,6 +27,7 @@ VAR
     State : ST_AXIS_STATE;
     Info  : ST_AXIS_INFO;
     Ax    : FB_AxisCtrl;
+    Emu   : FB_CiA402_Emu;   // the drive
     Itf   : I_Axis;
 
     // -- sequencer --------------------------------------------
@@ -48,7 +49,7 @@ VAR
 END_VAR
 
 // -- configuration (every cycle) ------------------------------
-Ctrl.xSimulation    := TRUE;
+Ctrl.xSimulation    := FALSE;     // FB_CiA402_Emu plays the drive
 Ctrl.xEmergencyStop := TRUE;
 Ctrl.Scale          := 1.0;
 Ctrl.CycleTime      := 0.001;
@@ -89,13 +90,8 @@ END_CASE
 // -- FB under test --------------------------------------------
 Ax(Axis := Axis, Ctrl := Ctrl, Data := Data, State := State, Info := Info);
 
-// -- mini CiA402 emulator (after the FB) ----------------------
-Axis.Modes_of_operation_display := Axis.Modes_of_operation;      // the drive echoes the mode
-Axis.StatusWord.0  := Axis.ControlWord.1;                        // ReadyToSwitchOn
-Axis.StatusWord.1  := Axis.ControlWord.0 AND Axis.ControlWord.1; // SwitchedOn
-Axis.StatusWord.2  := Axis.ControlWord.3 AND Axis.StatusWord.1;  // OperationEnabled
-Axis.StatusWord.5  := TRUE;                                      // QuickStop not active
-Axis.StatusWord.10 := Axis.ControlWord.8;                        // standstill when Halt
+// -- drive (after the FB) ------------------------------------
+Emu(Axis := Axis, lrCycleTime := Ctrl.CycleTime);
 
 // -- observation ----------------------------------------------
 IF (State.eCmdActive = AXIS_ENABLE)   AND (State.eProgress = PROGRESS_DONE) THEN xSeenEnableDone := TRUE; END_IF

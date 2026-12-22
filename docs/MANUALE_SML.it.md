@@ -448,10 +448,11 @@ END_IF
 
 ## 11. Simulazione (senza drive)
 
-Metti `Ctrl.xSimulation := TRUE` (specchia posizione). I banchi
-`PRG_LevelB_Test` / `PRG_MultiAxis_Test` includono un mini-emulatore CiA402 e
-provano la sequenza comandi: metti UN banco nel task (non MAIN) e verifica
-`xTestPassed = TRUE`.
+Metti `Ctrl.xSimulation := TRUE` (specchia posizione; nessuno stato del drive). Per un drive
+completo i banchi usano `FB_CiA402_Emu` (`application/tests/`): macchina a stati CiA402 rigorosa,
+PP/PV/HM/CSP, halt, touch probe e iniezione guasti (fault, errore di inseguimento, homing bloccato,
+modo rifiutato, comunicazione persa); chiamalo dopo `FB_AxisCtrl` con `Ctrl.xSimulation := FALSE`.
+Metti UN banco nel task (non MAIN) e verifica `xTestPassed = TRUE`.
 
 ---
 

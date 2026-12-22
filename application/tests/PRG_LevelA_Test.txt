@@ -4,7 +4,7 @@
 
    Verifies, WITHOUT hardware, that the eProgress output introduced in
    Level A follows the expected transitions. It drives SML_Power with a
-   small inline CiA402 emulator (StatusWord derived from ControlWord)
+   the CiA402 drive emulator FB_CiA402_Emu
    and records the observed E_PROGRESS values.
 
    Expected sequence on Power.eProgress:
@@ -15,8 +15,7 @@
      drop execute    -> PROGRESS_INVALID
 
    RESULT: xTestPassed = TRUE when all four values have been observed.
-   No dependency beyond OpenSML_Axis, SML_Power, E_PROGRESS and TON
-   (Tc2_Standard).
+   Uses OpenSML_Axis, SML_Power, E_PROGRESS, TON and FB_CiA402_Emu.
 
    NOTE: this is a development test bench, not part of the library.
    ============================================================ *)
@@ -25,6 +24,7 @@ PROGRAM PRG_LevelA_Test
 VAR
     Axis  : OpenSML_Axis;   // struct shared app <-> FB (no I/O mapping)
     Power : SML_Power;      // FB under test
+    Emu   : FB_CiA402_Emu;  // the drive
 
     // -- test sequencer ---------------------------------------
     step  : INT;
@@ -86,23 +86,9 @@ Power(
 ePwr := Power.eProgress;
 
 // -------------------------------------------------------------
-//  Mini CiA402 emulator (called AFTER Power: it responds to the
-//  ControlWord written by Power in the current cycle)
-//    bit1 EnableVoltage  -> StatusWord.0 ReadyToSwitchOn
-//    bit0 SwitchOn       -> StatusWord.1 SwitchedOn (requires voltage)
-//    bit3 EnableOp       -> StatusWord.2 OperationEnabled (requires SwitchedOn)
-//    bit7 FaultReset     -> clears StatusWord.3
+//  Drive (after Power: answers the ControlWord of this cycle)
 // -------------------------------------------------------------
-IF xInjectFault THEN
-    Axis.StatusWord.3 := TRUE;                 // Fault
-ELSIF Axis.ControlWord.7 THEN
-    Axis.StatusWord.3 := FALSE;                // Fault Reset
-END_IF
-
-Axis.StatusWord.0 := Axis.ControlWord.1;                          // ReadyToSwitchOn
-Axis.StatusWord.1 := Axis.ControlWord.0 AND Axis.ControlWord.1;   // SwitchedOn
-Axis.StatusWord.2 := Axis.ControlWord.3 AND Axis.StatusWord.1;    // OperationEnabled
-Axis.StatusWord.5 := TRUE;                                        // QuickStop not active
+Emu(Axis := Axis, xInjectFault := xInjectFault);
 
 // -------------------------------------------------------------
 //  Result collection

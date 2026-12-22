@@ -2,8 +2,8 @@
    PRG_LevelB_Test - FB_AxisCtrl test (Level B)
    SML v6 - new
 
-   Drives FB_AxisCtrl in xSimulation with a small inline CiA402
-   emulator (StatusWord derived from ControlWord) through a
+   Drives FB_AxisCtrl against the CiA402 drive emulator
+   FB_CiA402_Emu through a
    sequence of eCmd commands, and verifies:
      - command routing to the leaf FBs,
      - the expected State.eProgress values,
@@ -26,6 +26,7 @@ VAR
     State : ST_AXIS_STATE;
     Info  : ST_AXIS_INFO;
     Ax    : FB_AxisCtrl;
+    Emu   : FB_CiA402_Emu;   // the drive
 
     // -- sequencer --------------------------------------------
     step  : INT;
@@ -45,7 +46,7 @@ VAR
 END_VAR
 
 // -- configuration (every cycle) ------------------------------
-Ctrl.xSimulation    := TRUE;
+Ctrl.xSimulation    := FALSE;     // FB_CiA402_Emu plays the drive
 Ctrl.xEmergencyStop := TRUE;
 Ctrl.Scale          := 1.0;      // 1 count/unit for simplicity
 Ctrl.CycleTime      := 0.001;
@@ -81,13 +82,8 @@ END_CASE
 // -- FB under test --------------------------------------------
 Ax(Axis := Axis, Ctrl := Ctrl, Data := Data, State := State, Info := Info);
 
-// -- mini CiA402 emulator (after the FB) ----------------------
-Axis.Modes_of_operation_display := Axis.Modes_of_operation;      // the drive echoes the mode
-Axis.StatusWord.0  := Axis.ControlWord.1;                        // ReadyToSwitchOn
-Axis.StatusWord.1  := Axis.ControlWord.0 AND Axis.ControlWord.1; // SwitchedOn
-Axis.StatusWord.2  := Axis.ControlWord.3 AND Axis.StatusWord.1;  // OperationEnabled
-Axis.StatusWord.5  := TRUE;                                      // QuickStop not active
-Axis.StatusWord.10 := Axis.ControlWord.8;                        // standstill when Halt
+// -- drive (after the FB) ------------------------------------
+Emu(Axis := Axis, lrCycleTime := Ctrl.CycleTime);
 
 // -- observation: combined-state decomposition ---------------
 eProg   := State.eProgress;

@@ -445,9 +445,11 @@ END_IF
 
 ## 11. Simulation (without a drive)
 
-Set `Ctrl.xSimulation := TRUE` (mirrors position). The benches
-`PRG_LevelB_Test` / `PRG_MultiAxis_Test` include a mini CiA402 emulator and exercise the command
-sequence: put ONE bench in the task (not MAIN) and check `xTestPassed = TRUE`.
+Set `Ctrl.xSimulation := TRUE` (mirrors position; no drive state). For a full drive, the test
+benches use `FB_CiA402_Emu` (`application/tests/`): strict CiA402 device control, PP/PV/HM/CSP, halt,
+touch probe and fault injection (fault, following error, homing stall, mode refused, communication
+lost); call it after `FB_AxisCtrl` with `Ctrl.xSimulation := FALSE`. Put ONE bench in the task (not
+MAIN) and check `xTestPassed = TRUE`.
 
 ---
 

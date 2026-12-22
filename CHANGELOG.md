@@ -49,6 +49,10 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 ### Added
 - Test bench `PRG_Interface_Test`: commands an axis only through `I_Axis`, including a call before the first
   FB call and the method-versus-`Ctrl` priority.
+- `FB_CiA402_Emu` (test benches only, not in the library): a CiA402 drive emulator with strict device
+  control, PP/PV/HM/CSP, halt, touch probe and injectable faults (drive fault with error code, following error,
+  homing stall, mode refused, communication lost). All five benches now run against it, with
+  `Ctrl.xSimulation := FALSE`, instead of a few lines that derived the StatusWord from the ControlWord.
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.
