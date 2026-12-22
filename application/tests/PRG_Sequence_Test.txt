@@ -1,0 +1,214 @@
+(* ============================================================
+   PRG_Sequence_Test - command sequences that once went wrong
+
+   Runs FB_AxisCtrl against a small mode-aware CiA402 emulator and checks
+   sequences where a leaf FB kept stale state from the previous command:
+     H  HOME, then HOME again more than 2 s later  -> second homing done, no error
+        (SML_Home: mode-switch timer never reset)
+     P  two MOVE_ABS in a row                      -> DONE only after the drive
+        acknowledged the setpoint and reached it (SML_ProfilePosition: stale bit 10)
+     J  JOG_POS, then MOVE_VELOCITY                -> the velocity setpoint is written
+        (SML_ProfileVelocity_Jog: wrote 0 over it)
+     V  MOVE_VELOCITY, STOP, ENABLE                -> Target_Velocity = 0 when the Halt
+        is released (SML_ProfileVelocity: the axis restarted at the old velocity)
+   and, on a second axis, SML_TouchProbe directly:
+     T  four rising captures in a row, each within the capture timeout
+        -> four captures, no error (capture timer never reset)
+
+   Deterministic: the steps advance on cycle counts, not on time.
+   RESULT: xTestPassed = TRUE when every check passed.
+
+   NOTE: this is a development test bench, not part of the library.
+   ============================================================ *)
+
+PROGRAM PRG_Sequence_Test
+VAR
+    // -- data contract + FB under test ------------------------
+    Axis  : OpenSML_Axis;
+    Ctrl  : ST_AXIS_CTRL;
+    Data  : ST_MOVE_DATA;
+    State : ST_AXIS_STATE;
+    Info  : ST_AXIS_INFO;
+    Ax    : FB_AxisCtrl;
+
+    // -- sequencer --------------------------------------------
+    step        : INT;
+    nStepCycles : UDINT;
+
+    // -- emulator state ---------------------------------------
+    xCw4Old     : BOOL;
+    nAckDelay   : INT;           // PP: cycles until the setpoint acknowledge
+    nMoveLeft   : INT;           // PP: cycles until target reached
+    xPpAck      : BOOL;
+    xPpReached  : BOOL := TRUE;  // at rest on the initial target
+    nHomeLeft   : INT;           // HM: cycles until homing attained
+    xHomed      : BOOL;
+    nHomeStarts : INT;           // homings the emulated drive actually started (info only)
+
+    // -- touch probe axis -------------------------------------
+    AxisTp      : OpenSML_Axis;
+    Tp          : SML_TouchProbe;
+    nTpCycles   : UDINT;
+    xTpArm      : BOOL;
+    xTpTrigger  : BOOL;
+    xTpDoneOld  : BOOL;
+    nTpCaptures : INT;
+
+    // -- observation ------------------------------------------
+    nHomeDone     : INT;    // completed homings
+    xHomeErr      : BOOL;   // error seen during a homing
+    nPpDone       : INT;    // completed PP moves
+    xPpDoneOld    : BOOL;
+    xPpFalseDone  : BOOL;   // DONE before the emulated drive reached the target
+    diVelAfterJog : DINT;   // Target_Velocity at the end of MOVE_VELOCITY after JOG
+    diVelAtEnable : DINT;   // Target_Velocity at the end of ENABLE after STOP
+    xTpErr        : BOOL;
+
+    xPassH : BOOL;
+    xPassP : BOOL;
+    xPassJ : BOOL;
+    xPassV : BOOL;
+    xPassT : BOOL;
+    xTestPassed : BOOL;
+    xTestDone   : BOOL;
+END_VAR
+
+// -- configuration (every cycle) ------------------------------
+Ctrl.xSimulation    := FALSE;      // the emulator below plays the drive
+Ctrl.xEmergencyStop := TRUE;
+Ctrl.Scale          := 1.0;
+Ctrl.CycleTime      := 0.001;
+Ctrl.PositionWindow := 0.5;
+Data.lrAcceleration := 1000.0;
+Data.lrDeceleration := 1000.0;
+Data.lrJerk         := 10000.0;
+
+// -- sequencer: 300 cycles/step -------------------------------
+// HOME at step 1 and step 11: at least 3000 cycles (> 3 s) apart.
+IF NOT xTestDone THEN
+    nStepCycles := nStepCycles + 1;
+    IF nStepCycles >= 300 THEN
+        // values sampled at the end of a step, before the next command
+        IF step = 7 THEN diVelAfterJog := Axis.Target_Velocity; END_IF
+        IF step = 9 THEN diVelAtEnable := Axis.Target_Velocity; END_IF
+        nStepCycles := 0;
+        step := step + 1;
+    END_IF
+END_IF
+
+CASE step OF
+    0:  Ctrl.eCmd := AXIS_ENABLE;
+    1:  Ctrl.eCmd := AXIS_HOME;                                       // H: first homing
+    2:  Ctrl.eCmd := AXIS_ENABLE;
+    3:  Data.lrTargetPosition := 10.0; Data.lrVelocity := 100.0;
+        Ctrl.eCmd := AXIS_MOVE_ABS;                                   // P: first move
+    4:  Ctrl.eCmd := AXIS_ENABLE;
+    5:  Data.lrTargetPosition := 20.0; Data.lrVelocity := 100.0;
+        Ctrl.eCmd := AXIS_MOVE_ABS;                                   // P: second move
+    6:  Data.lrVelocity := -80.0;
+        Ctrl.eCmd := AXIS_JOG_POS;                                    // J: jog +80
+    7:  Ctrl.eCmd := AXIS_MOVE_VELOCITY;                              // J: expect -80
+    8:  Ctrl.eCmd := AXIS_STOP;                                       // V: Halt
+    9:  Ctrl.eCmd := AXIS_ENABLE;                                     // V: expect 0
+    10: Ctrl.eCmd := AXIS_ENABLE;
+    11: Ctrl.eCmd := AXIS_HOME;                                       // H: second homing
+    12: Ctrl.eCmd := AXIS_ENABLE;
+    13: xTestDone := TRUE;
+END_CASE
+
+// -- FB under test --------------------------------------------
+Ax(Axis := Axis, Ctrl := Ctrl, Data := Data, State := State, Info := Info);
+
+// -- mode-aware CiA402 emulator (after the FB) ----------------
+Axis.Modes_of_operation_display := Axis.Modes_of_operation;      // the drive echoes the mode
+Axis.StatusWord.0  := Axis.ControlWord.1;                        // ReadyToSwitchOn
+Axis.StatusWord.1  := Axis.ControlWord.0 AND Axis.ControlWord.1; // SwitchedOn
+Axis.StatusWord.2  := Axis.ControlWord.3 AND Axis.StatusWord.1;  // OperationEnabled
+Axis.StatusWord.4  := Axis.ControlWord.1;                        // VoltageEnabled
+Axis.StatusWord.5  := TRUE;                                      // QuickStop not active
+
+CASE Axis.Modes_of_operation_display OF
+    1:  // PP: rising bit 4 -> acknowledge after 3 cycles, target reached 30 cycles later
+        IF Axis.ControlWord.4 AND NOT xCw4Old THEN nAckDelay := 3; END_IF
+        IF nAckDelay > 0 THEN
+            nAckDelay := nAckDelay - 1;
+            IF nAckDelay = 0 THEN xPpAck := TRUE; xPpReached := FALSE; nMoveLeft := 30; END_IF
+        END_IF
+        IF NOT Axis.ControlWord.4 THEN xPpAck := FALSE; END_IF
+        IF nMoveLeft > 0 THEN
+            nMoveLeft := nMoveLeft - 1;
+            IF nMoveLeft = 0 THEN
+                xPpReached := TRUE;
+                Axis.Position_Actual_Value := Axis.Target_Position;
+            END_IF
+        END_IF
+        Axis.StatusWord.12 := xPpAck;
+        Axis.StatusWord.10 := xPpReached OR Axis.ControlWord.8;
+    3:  // PV: velocity reached at once
+        Axis.StatusWord.12 := FALSE;
+        Axis.StatusWord.10 := TRUE;
+    6:  // HM: rising bit 4 -> homing attained 20 cycles later; bit 12 stays set
+        IF Axis.ControlWord.4 AND NOT xCw4Old THEN
+            nHomeLeft := 20; xHomed := FALSE; nHomeStarts := nHomeStarts + 1;
+        END_IF
+        IF nHomeLeft > 0 THEN
+            nHomeLeft := nHomeLeft - 1;
+            Axis.Position_Actual_Value := Axis.Position_Actual_Value + 1;   // moving
+            IF nHomeLeft = 0 THEN xHomed := TRUE; END_IF
+        END_IF
+        Axis.StatusWord.12 := xHomed;
+        Axis.StatusWord.10 := xHomed OR Axis.ControlWord.8;
+ELSE
+    Axis.StatusWord.12 := FALSE;
+    Axis.StatusWord.10 := Axis.ControlWord.8;                    // standstill when Halt
+END_CASE
+xCw4Old := Axis.ControlWord.4;
+
+// -- touch probe axis: drive enabled, probe hardware follows its enable bit -------
+AxisTp.StatusWord := 16#0037;                                    // bits 0,1,2,4,5
+AxisTp.TouchProbe_StatusWord.0 := AxisTp.TouchProbe_ControlWord.0;
+
+// 4 captures x 400 cycles: 10 disarmed, 300 armed waiting, 90 triggered
+IF nTpCycles < 1600 THEN nTpCycles := nTpCycles + 1; END_IF
+xTpArm     := (nTpCycles < 1600) AND ((nTpCycles MOD 400) >= 10);
+xTpTrigger := (nTpCycles < 1600) AND ((nTpCycles MOD 400) >= 310);
+
+Tp(Axis := AxisTp, xEnable := TRUE, xExecute := TRUE,
+   xRisingCapture := xTpArm, xFallingCapture := FALSE, xReset := FALSE,
+   tCaptureTimeout := T#1S);
+
+IF AxisTp.TouchProbe_ControlWord.4 AND xTpTrigger THEN
+    AxisTp.TouchProbe_StatusWord.1 := TRUE;
+    AxisTp.TouchProbe_Rising_Value := TO_DINT(nTpCycles);
+ELSIF NOT AxisTp.TouchProbe_ControlWord.4 THEN
+    AxisTp.TouchProbe_StatusWord.1 := FALSE;
+END_IF
+
+// -- observation ----------------------------------------------
+IF State.eCmdActive = AXIS_HOME THEN
+    IF State.xError THEN xHomeErr := TRUE; END_IF
+    IF (nStepCycles = 299) AND (State.eProgress = PROGRESS_DONE) THEN nHomeDone := nHomeDone + 1; END_IF
+END_IF
+
+IF State.eCmdActive = AXIS_MOVE_ABS THEN
+    // DONE before the drive got there (a stale bit 10 can even skip the move entirely)
+    IF State.xDone AND ((nAckDelay > 0) OR (nMoveLeft > 0)
+                        OR (Axis.Position_Actual_Value <> Axis.Target_Position)) THEN
+        xPpFalseDone := TRUE;
+    END_IF
+    IF State.xDone AND NOT xPpDoneOld THEN nPpDone := nPpDone + 1; END_IF
+    xPpDoneOld := State.xDone;
+ELSE
+    xPpDoneOld := FALSE;
+END_IF
+
+IF Tp.xError THEN xTpErr := TRUE; END_IF
+IF Tp.xDone_R AND NOT xTpDoneOld THEN nTpCaptures := nTpCaptures + 1; END_IF
+xTpDoneOld := Tp.xDone_R;
+
+xPassH := (nHomeDone = 2) AND NOT xHomeErr;
+xPassP := (nPpDone = 2) AND NOT xPpFalseDone;
+xPassJ := (diVelAfterJog = -80);
+xPassV := (step > 9) AND (diVelAtEnable = 0);
+xPassT := (nTpCaptures = 4) AND NOT xTpErr;
+xTestPassed := xTestDone AND xPassH AND xPassP AND xPassJ AND xPassV AND xPassT;

@@ -399,7 +399,7 @@ GVL_AXIS.Ctrl[1].xEmergencyStop := TRUE;    // run enable (TRUE = run)
 | File | Role |
 |---|---|
 | `f_GetProgress` / `f_GetState` | decompose the combined state |
-| `PRG_LevelA_Test` / `PRG_LevelB_Test` / `PRG_MultiAxis_Test` | simulation benches |
+| `PRG_LevelA_Test` / `PRG_LevelB_Test` / `PRG_MultiAxis_Test` / `PRG_Interface_Test` / `PRG_Sequence_Test` | simulation benches |
 
 ---
 

@@ -98,9 +98,12 @@ CASE iState OF
                 Axis.Target_Velocity := -ABS(diProfileVelocity);
 
             ELSE
-                // No jog or both simultaneously -> decelerate and hold in mode
-                // STAY in state 20: no mode-switch latency on next jog press
+                // No jog or both simultaneously -> decelerate and go idle. Staying in
+                // state 20 would write 0 over the velocity of a following MOVE_VELOCITY.
+                // The next jog press has no mode-switch latency anyway: state 0 takes the
+                // fast path when the drive is still enabled in PV mode.
                 Axis.Target_Velocity := 0;
+                iState := 0;
             END_IF
         ELSE
             // Drive changed mode unexpectedly

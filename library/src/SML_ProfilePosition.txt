@@ -46,6 +46,7 @@ VAR_OUTPUT
 END_VAR
 VAR
     iState : INT;
+    xAck   : BOOL; // drive acknowledged the current setpoint (StatusWord.12 seen in state 20)
 END_VAR
 
 // -- Continuous outputs (updated every cycle while in PP mode) -------------
@@ -93,15 +94,20 @@ CASE iState OF
         ELSIF Axis.StatusWord.2 AND Axis.Modes_of_operation_display = 1 THEN
             // OperationEnabled in PP mode -> trigger new setpoint (rising edge on bit 4)
             Axis.ControlWord.4 := TRUE;
+            xAck := FALSE;
             iState := 20;
         END_IF
 
     20: // Active - setpoint sent, waiting for acknowledge/target/error
+        // Bit 10 can still be set from the previous move (or mean "velocity reached"
+        // after PV) until the drive acknowledges the new setpoint: trust it only after.
+        IF Axis.StatusWord.12 THEN xAck := TRUE; END_IF
+
         IF Axis.StatusWord.13 OR Axis.StatusWord.3 OR NOT xEnable THEN
             // Following error, fault, or operator cancel
             iState := 999;
-        ELSIF Axis.StatusWord.10 THEN
-            // Target Reached (bit 10) - move complete
+        ELSIF xAck AND Axis.StatusWord.10 THEN
+            // Target Reached (bit 10) after the acknowledge - move complete
             xDone := TRUE;
             Axis.ControlWord.4 := FALSE;
             iState := 40;

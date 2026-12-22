@@ -96,12 +96,12 @@ CASE iState OF
         ELSIF xRisingCapture THEN
             Axis.TouchProbe_ControlWord.4 := TRUE; // Arm rising-edge latch
             xBusy := TRUE;
-            tonCapture.IN := FALSE;
+            tonCapture(IN := FALSE); // call, not just assign: a TON only resets when executed
             iState := 20;
         ELSIF xFallingCapture THEN
             Axis.TouchProbe_ControlWord.5 := TRUE; // Arm falling-edge latch
             xBusy := TRUE;
-            tonCapture.IN := FALSE;
+            tonCapture(IN := FALSE);
             iState := 30;
         ELSIF NOT xExecute OR NOT Axis.TouchProbe_StatusWord.0 THEN
             Axis.TouchProbe_ControlWord.4 := FALSE;

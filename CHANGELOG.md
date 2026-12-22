@@ -17,11 +17,29 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `SML_Home`: homing failed immediately when repeated more than 2 s after the previous one, until the PLC was
   restarted. The mode-switch and stall timers were reset by assigning `IN := FALSE` without calling them, so
   they kept running. State 0 now calls both timers.
+- `SML_ProfileVelocity`: **unexpected motion.** After `AXIS_MOVE_VELOCITY` the FB stayed active and kept
+  writing the old velocity to `Target_Velocity` when the command changed. `AXIS_STOP` holds the axis only with
+  the Halt bit, so the next command (for example `AXIS_ENABLE`) released the Halt and the axis accelerated
+  again to the old velocity. The FB now writes 0 and goes idle as soon as the command is released.
+- `SML_ProfileVelocity_Jog`: after a jog the FB stayed active and wrote 0 to `Target_Velocity` every cycle,
+  after `SML_ProfileVelocity`: a following `AXIS_MOVE_VELOCITY` never started. The FB now goes idle when no
+  jog is requested.
+- `SML_ProfilePosition`: a move could report DONE at once, before the drive had acknowledged the new setpoint,
+  because StatusWord bit 10 was still set from the previous move (or meant "velocity reached" after a velocity
+  move). Bit 10 now counts only after the acknowledge (bit 12). This also affected the belt of `PLC_APP`
+  (velocity, then a relative move).
+- `SML_TouchProbe`: the capture timeout was never reset between captures (same `IN := FALSE` without a call),
+  so after a first capture the following ones could fail with a timeout. Arming a capture now calls the timer.
 
 ### Changed (behavior)
 - A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,
   which is also when it was executed before. If the application writes `Ctrl.eCmd` and calls a method in the
   same cycle, the method wins.
+- `AXIS_MOVE_VELOCITY` and the jog commands no longer leave a velocity setpoint behind: when the command
+  changes, `Target_Velocity` is set to 0 (the drive decelerates with its profile deceleration). An application
+  that relied on the axis running on after switching to `AXIS_NULL` must keep `AXIS_MOVE_VELOCITY` active.
+- `AXIS_MOVE_ABS` / `AXIS_MOVE_REL` report DONE only after the drive acknowledged the setpoint (StatusWord
+  bit 12), which every CiA402 drive does in PP mode.
 
 ### Documentation
 - `library/README`: the CODESYS build steps start from a library template (an empty project has no Library
@@ -31,6 +49,9 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 ### Added
 - Test bench `PRG_Interface_Test`: commands an axis only through `I_Axis`, including a call before the first
   FB call and the method-versus-`Ctrl` priority.
+- Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
+  PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
+  mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.
 
 ### Changed
 - Test benches `PRG_LevelB_Test` and `PRG_MultiAxis_Test` advance one step every 300 cycles instead of every

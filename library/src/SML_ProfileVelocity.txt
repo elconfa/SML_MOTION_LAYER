@@ -98,8 +98,10 @@ CASE iState OF
                 // Following error
                 Axis.Target_Velocity := 0;
                 iState := 999;
-            ELSIF NOT xEnable THEN
-                // Normal stop: write 0 -> drive decelerates using Profile_Deceleration
+            ELSIF NOT xEnable OR NOT xExecute THEN
+                // Normal stop or command released: write 0 -> drive decelerates using
+                // Profile_Deceleration. Staying here would keep the old velocity in
+                // Target_Velocity, and the axis would restart when a Halt is released.
                 Axis.Target_Velocity := 0;
                 iState := 0;
             END_IF
