@@ -47,6 +47,11 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   bit 7 only when it starts its own reset.
 - `FB_AxisCtrl`: `AXIS_RESET` did not clear an error of `SML_Power` (drive fault while enabled, enable
   timeout), so the axis stayed in error until `AXIS_DISABLE`. `AXIS_RESET` now also clears it.
+- `SML_Power`: after a quick stop with a drive that ends it in Switch On Disabled (0x605A option 0..4, the
+  common default), releasing `xEmergencyStop` never re-enabled the drive: the FB sent Enable Operation, which
+  CiA402 does not accept in that state, and timed out. It now restarts from Shutdown there; with options 5..8
+  (drive stays in Quick Stop Active) it resumes as before. `Info.xEnabled` / `xDone` are now FALSE during and
+  after the quick stop, instead of staying TRUE with the drive off.
 
 ### Changed (behavior)
 - A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,
@@ -80,7 +85,7 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   `PRG_Check_Bridge`, and `PRG_MultiAxis_Test` extended to four axes: 68 checks (`chk*`, each must end TRUE)
   covering enable, quick stop, reset, homing, PP, PV, jog, CSP + OTG, stop, command changes, touch probe,
   state decoding, `I_Axis` versus `Ctrl`, multi-axis and the I/O bridge, plus `DISABLE -> RESET -> ENABLE`
-  and RESET not enabling the drive: 71 checks. 11 fail today on known defects that the next fixes address.
+  and RESET not enabling the drive: 71 checks. 9 fail today on known defects that the next fixes address.
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

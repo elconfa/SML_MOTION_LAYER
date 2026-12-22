@@ -120,7 +120,8 @@ CASE iState OF
         END_IF
 
     50: // Running - drive in OperationEnabled, accepting setpoints
-        xDone := TRUE;
+        // Not done during a quick stop (bit 5 = 0) or after it (Switch On Disabled, bit 6)
+        xDone := Axis.StatusWord.5 AND NOT Axis.StatusWord.6;
         IF NOT xExecute THEN
             // CiA402 Shutdown: bit3=0 (Disable Operation) + bit0=0 (Switch Off)
             Axis.ControlWord.3 := FALSE;
@@ -135,7 +136,14 @@ CASE iState OF
             // code 0x605A the drive may stay in QuickStopActive and NOT auto-
             // recover. Re-run the enable sequence from Switch-On to bring the
             // drive back to OperationEnabled. xDone drops until re-confirmed.
+            // Options 0..4 leave the drive in Switch On Disabled (bit 6), where
+            // CiA402 accepts only Shutdown (0110): restart from there.
+            // Options 5..8 keep it in QuickStopActive: 1111 resumes it.
             xDone := FALSE;
+            IF Axis.StatusWord.6 THEN
+                Axis.ControlWord.0 := FALSE;
+                Axis.ControlWord.3 := FALSE;
+            END_IF
             iState := 20;
         END_IF
 
