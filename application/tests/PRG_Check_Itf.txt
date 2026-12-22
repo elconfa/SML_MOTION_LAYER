@@ -1,0 +1,109 @@
+(* ============================================================
+   PRG_Check_Itf - regression checks: I_Axis versus the Ctrl structure
+
+   Two identical axes run the same sequence in parallel: axis 1 only
+   through the I_Axis methods, axis 2 only through Ctrl.eCmd / Data.
+   Every cycle the two must show the same command, progress, position
+   and velocity. Every chk* variable must end TRUE.
+
+     sequence (800 cycles/step): Enable, MoveAbsolute 100, Enable,
+     MoveRelative 50, MoveVelocity -40, Stop, Home, Jog forward, Stop,
+     MoveFollow 20, Disable
+       chkItfSame     the two axes never differ
+       chkItfAllDone  every step except the jog ends in DONE on both
+       chkItfFinal    both end disabled at the MoveFollow target
+
+   Development test bench, not part of the library.
+   ============================================================ *)
+
+PROGRAM PRG_Check_Itf
+VAR
+    Axis  : ARRAY[1..2] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..2] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..2] OF ST_MOVE_DATA;
+    State : ARRAY[1..2] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..2] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..2] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..2] OF FB_CiA402_Emu;
+    Itf   : I_Axis;
+    eProg : E_PROGRESS;
+    i     : INT;
+    n     : UDINT;
+    step  : INT;
+    nStepCycles : UDINT;
+    xFirstDiff  : BOOL;
+    nDiffStep   : INT;         // first step where the axes differed (diagnosis)
+
+    chkItfSame    : BOOL := TRUE;
+    chkItfAllDone : BOOL := TRUE;
+    chkItfFinal   : BOOL;
+
+    xTestDone : BOOL;
+END_VAR
+
+IF n = 0 THEN
+    FOR i := 1 TO 2 DO
+        Ctrl[i].xSimulation    := FALSE;
+        Ctrl[i].Scale          := 1.0;
+        Ctrl[i].CycleTime      := 0.001;
+        Ctrl[i].PositionWindow := 0.5;
+        Data[i].lrAcceleration := 1000.0;
+        Data[i].lrDeceleration := 1000.0;
+        Data[i].lrJerk         := 10000.0;
+    END_FOR
+END_IF
+n := n + 1;
+
+IF NOT xTestDone THEN
+    nStepCycles := nStepCycles + 1;
+    IF nStepCycles >= 800 THEN
+        // end of a step: both DONE, except the jog (step 7, continuous)
+        IF (step <> 7) AND NOT (State[1].xDone AND State[2].xDone) THEN chkItfAllDone := FALSE; END_IF
+        nStepCycles := 0;
+        step := step + 1;
+    END_IF
+END_IF
+
+Itf := Ax[1];
+CASE step OF
+    0:  eProg := Itf.Enable();
+        Ctrl[2].eCmd := AXIS_ENABLE;
+    1:  eProg := Itf.MoveAbsolute(lrPosition := 100.0, lrVelocity := 200.0);
+        Data[2].lrTargetPosition := 100.0; Data[2].lrVelocity := 200.0; Ctrl[2].eCmd := AXIS_MOVE_ABS;
+    2:  eProg := Itf.Enable();
+        Ctrl[2].eCmd := AXIS_ENABLE;
+    3:  eProg := Itf.MoveRelative(lrDistance := 50.0, lrVelocity := 200.0);
+        Data[2].lrTargetPosition := 50.0; Data[2].lrVelocity := 200.0; Ctrl[2].eCmd := AXIS_MOVE_REL;
+    4:  eProg := Itf.MoveVelocity(lrVelocity := -40.0);
+        Data[2].lrVelocity := -40.0; Ctrl[2].eCmd := AXIS_MOVE_VELOCITY;
+    5:  eProg := Itf.Stop();
+        Ctrl[2].eCmd := AXIS_STOP;
+    6:  eProg := Itf.Home();
+        Ctrl[2].eCmd := AXIS_HOME;
+    7:  eProg := Itf.Jog(xForward := TRUE, xReverse := FALSE, lrVelocity := 30.0);
+        Data[2].lrVelocity := 30.0; Ctrl[2].eCmd := AXIS_JOG_POS;
+    8:  eProg := Itf.Stop();
+        Ctrl[2].eCmd := AXIS_STOP;
+    9:  eProg := Itf.MoveFollow(lrPosition := 20.0, lrVelocity := 100.0);
+        Data[2].lrTargetPosition := 20.0; Data[2].lrVelocity := 100.0; Ctrl[2].eCmd := AXIS_MOVE_CSP;
+    10: eProg := Itf.Disable();
+        Ctrl[2].eCmd := AXIS_DISABLE;
+    11: chkItfFinal := NOT Info[1].xEnabled AND NOT Info[2].xEnabled
+                       AND (ABS(Info[1].lrActualPosition - 20.0) <= 0.5)
+                       AND (Info[1].lrActualPosition = Info[2].lrActualPosition);
+        xTestDone := TRUE;
+END_CASE
+
+FOR i := 1 TO 2 DO
+    Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
+    Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
+END_FOR
+
+IF NOT xTestDone THEN
+    IF (State[1].eCmdActive <> State[2].eCmdActive) OR (State[1].eProgress <> State[2].eProgress)
+       OR (Info[1].lrActualPosition <> Info[2].lrActualPosition)
+       OR (Info[1].lrActualVelocity <> Info[2].lrActualVelocity) THEN
+        IF NOT xFirstDiff THEN xFirstDiff := TRUE; nDiffStep := step; END_IF
+        chkItfSame := FALSE;
+    END_IF
+END_IF

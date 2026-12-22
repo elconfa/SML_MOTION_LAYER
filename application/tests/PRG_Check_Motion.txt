@@ -1,0 +1,208 @@
+(* ============================================================
+   PRG_Check_Motion - regression checks: homing, PP, PV, jog, stop,
+   command changes
+
+   Eleven independent axes (FB_AxisCtrl + FB_CiA402_Emu) in parallel,
+   one case each, on the shared cycle counter n (Scale 1: units = counts).
+   Every chk* variable must end TRUE.
+
+     1  HOME with HomeOffset 25                  chkHomeDone, chkHomeOffset
+     2  HOME, axis does not move (stall)         chkHomeStall (after the 10 s stall timeout)
+     3  MOVE_ABS 100, NULL, MOVE_REL 50          chkPpAbs, chkPpRel
+     4  MOVE_ABS 300, NULL during the move,
+        MOVE_ABS 120                             chkPpRetarget
+     5  MOVE_ABS 1000, DISABLE during the move   chkPpDisable
+     6  MOVE_ABS 1000, following error           chkPpFe
+     7  MOVE_VELOCITY +50, change to +80, STOP   chkPvPos, chkPvChange, chkPvStop, chkStopPvAtRest
+     8  MOVE_VELOCITY -50                        chkPvNeg
+     9  JOG_POS, release, JOG_NEG, JOG_POS        chkJogFwd, chkJogRelease, chkJogBack, chkJogInvert
+    10  MOVE_ABS 1000, STOP, ENABLE              chkStopPp, chkStopPpAtRest, chkStopPpNoResume
+    11  MOVE_ABS 1000, STOP, MOVE_REL 50         chkAbsStopRel (ends 50 past the stop position)
+
+   Development test bench, not part of the library.
+   ============================================================ *)
+
+PROGRAM PRG_Check_Motion
+VAR
+    Axis  : ARRAY[1..11] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..11] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..11] OF ST_MOVE_DATA;
+    State : ARRAY[1..11] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..11] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..11] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..11] OF FB_CiA402_Emu;
+    i     : INT;
+    n     : UDINT;
+    tStart : TIME;
+    lrPos10 : LREAL;          // axis 10: position when STOP completed
+    lrPos11 : LREAL;          // axis 11: position when STOP completed
+    xStopDoneSeen7  : BOOL;
+    xStopDoneSeen10 : BOOL;
+    xStallResolved  : BOOL;
+
+    chkHomeDone       : BOOL;
+    chkHomeOffset     : BOOL;
+    chkHomeStall      : BOOL;
+    chkPpAbs          : BOOL;
+    chkPpRel          : BOOL;
+    chkPpRetarget     : BOOL;
+    chkPpDisable      : BOOL;
+    chkPpFe           : BOOL;
+    chkPvPos          : BOOL;
+    chkPvChange       : BOOL;
+    chkPvStop         : BOOL;
+    chkStopPvAtRest   : BOOL;
+    chkPvNeg          : BOOL;
+    chkJogFwd         : BOOL;
+    chkJogRelease     : BOOL;
+    chkJogBack        : BOOL;
+    chkJogInvert      : BOOL;
+    chkStopPp         : BOOL;
+    chkStopPpAtRest   : BOOL;
+    chkStopPpNoResume : BOOL;
+    chkAbsStopRel     : BOOL;
+
+    xTestDone : BOOL;
+END_VAR
+
+IF n = 0 THEN
+    tStart := TIME();
+    FOR i := 1 TO 11 DO
+        Ctrl[i].xSimulation    := FALSE;
+        Ctrl[i].Scale          := 1.0;
+        Ctrl[i].CycleTime      := 0.001;
+        Ctrl[i].PositionWindow := 0.5;
+        Data[i].lrVelocity     := 200.0;
+        Data[i].lrAcceleration := 1000.0;
+        Data[i].lrDeceleration := 1000.0;
+        Data[i].lrJerk         := 10000.0;
+    END_FOR
+    Ctrl[1].HomeOffset := 25;
+    Emu[2].xInjectHomeStall := TRUE;
+END_IF
+IF NOT xTestDone THEN n := n + 1; END_IF
+IF n = 1 THEN
+    FOR i := 1 TO 11 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
+END_IF
+
+// -- 1: homing with offset --------------------------------------
+IF n = 200 THEN Ctrl[1].eCmd := AXIS_HOME; END_IF
+IF n = 800 THEN
+    chkHomeDone   := (State[1].eCmdActive = AXIS_HOME) AND State[1].xDone AND Info[1].xHomed;
+    chkHomeOffset := (Info[1].lrActualPosition = 25.0);
+END_IF
+
+// -- 2: homing stall (time based: the stall timeout is 10 s) ----
+IF n = 200 THEN Ctrl[2].eCmd := AXIS_HOME; END_IF
+IF (n > 200) AND (State[2].eCmdActive = AXIS_HOME) AND State[2].xError THEN chkHomeStall := TRUE; END_IF
+xStallResolved := chkHomeStall OR (TIME() - tStart > T#20S);
+
+// -- 3: absolute, then relative ---------------------------------
+IF n = 200 THEN Data[3].lrTargetPosition := 100.0; Ctrl[3].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 1200 THEN
+    chkPpAbs := State[3].xDone AND (Info[3].lrActualPosition = 100.0);
+    Ctrl[3].eCmd := AXIS_NULL;
+END_IF
+IF n = 1250 THEN Data[3].lrTargetPosition := 50.0; Ctrl[3].eCmd := AXIS_MOVE_REL; END_IF
+IF n = 2200 THEN
+    chkPpRel := (State[3].eCmdActive = AXIS_MOVE_REL) AND State[3].xDone
+                AND (Info[3].lrActualPosition = 150.0);
+END_IF
+
+// -- 4: new target during the move -------------------------------
+IF n = 200 THEN Data[4].lrTargetPosition := 300.0; Ctrl[4].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 600 THEN Ctrl[4].eCmd := AXIS_NULL; END_IF
+IF n = 602 THEN Data[4].lrTargetPosition := 120.0; Ctrl[4].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 2200 THEN
+    chkPpRetarget := State[4].xDone AND (Info[4].lrActualPosition = 120.0) AND NOT State[4].xError;
+END_IF
+
+// -- 5: disable during the move ----------------------------------
+IF n = 200 THEN Data[5].lrTargetPosition := 1000.0; Ctrl[5].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 600 THEN Ctrl[5].eCmd := AXIS_DISABLE; END_IF
+IF n = 900 THEN
+    chkPpDisable := (State[5].eCmdActive = AXIS_DISABLE) AND State[5].xDone AND NOT Info[5].xEnabled
+                    AND (Emu[5].lrVelocity = 0.0) AND NOT State[5].xError;
+END_IF
+
+// -- 6: following error during the move --------------------------
+IF n = 200 THEN Data[6].lrTargetPosition := 1000.0; Ctrl[6].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 500 THEN Emu[6].xInjectFollowingError := TRUE; END_IF
+IF n = 600 THEN
+    chkPpFe := State[6].xError;
+    Emu[6].xInjectFollowingError := FALSE;
+END_IF
+
+// -- 7: velocity, change, stop -----------------------------------
+IF n = 200 THEN Data[7].lrVelocity := 50.0; Ctrl[7].eCmd := AXIS_MOVE_VELOCITY; END_IF
+IF n = 500 THEN
+    chkPvPos := State[7].xDone AND (Emu[7].lrVelocity = 50.0) AND (Info[7].lrActualVelocity = 50.0);
+    Data[7].lrVelocity := 80.0;
+END_IF
+IF n = 800 THEN
+    chkPvChange := State[7].xDone AND (Emu[7].lrVelocity = 80.0);
+    Ctrl[7].eCmd := AXIS_STOP;
+END_IF
+IF n = 1100 THEN
+    chkPvStop := (State[7].eCmdActive = AXIS_STOP) AND State[7].xDone AND (Emu[7].lrVelocity = 0.0);
+END_IF
+
+// -- 8: negative velocity ----------------------------------------
+IF n = 200 THEN Data[8].lrVelocity := -50.0; Ctrl[8].eCmd := AXIS_MOVE_VELOCITY; END_IF
+IF n = 500 THEN chkPvNeg := State[8].xDone AND (Emu[8].lrVelocity = -50.0); END_IF
+
+// -- 9: jog -----------------------------------------------------
+IF n = 200 THEN Data[9].lrVelocity := 30.0; Ctrl[9].eCmd := AXIS_JOG_POS; END_IF
+IF n = 500 THEN
+    chkJogFwd := (Emu[9].lrVelocity = 30.0) AND (State[9].eProgress = PROGRESS_BUSY);
+    Ctrl[9].eCmd := AXIS_ENABLE;
+END_IF
+IF n = 800 THEN
+    chkJogRelease := (Emu[9].lrVelocity = 0.0) AND NOT State[9].xError;
+    Ctrl[9].eCmd := AXIS_JOG_NEG;
+END_IF
+IF n = 1100 THEN
+    chkJogBack := (Emu[9].lrVelocity = -30.0);
+    Ctrl[9].eCmd := AXIS_JOG_POS;
+END_IF
+IF n = 1400 THEN chkJogInvert := (Emu[9].lrVelocity = 30.0) AND NOT State[9].xError; END_IF
+
+// -- 10: stop during a PP move, then enable ----------------------
+IF n = 200 THEN Data[10].lrTargetPosition := 1000.0; Ctrl[10].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 600 THEN Ctrl[10].eCmd := AXIS_STOP; END_IF
+IF n = 900 THEN
+    chkStopPp := (State[10].eCmdActive = AXIS_STOP) AND State[10].xDone AND (Emu[10].lrVelocity = 0.0);
+    lrPos10 := Info[10].lrActualPosition;
+    Ctrl[10].eCmd := AXIS_ENABLE;
+END_IF
+IF n = 1500 THEN chkStopPpNoResume := (Info[10].lrActualPosition = lrPos10); END_IF
+
+// -- 11: absolute, stop, relative --------------------------------
+IF n = 200 THEN Data[11].lrTargetPosition := 1000.0; Ctrl[11].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 600 THEN Ctrl[11].eCmd := AXIS_STOP; END_IF
+IF n = 900 THEN
+    lrPos11 := Info[11].lrActualPosition;
+    Data[11].lrTargetPosition := 50.0;
+    Ctrl[11].eCmd := AXIS_MOVE_REL;
+END_IF
+IF n = 2500 THEN
+    chkAbsStopRel := State[11].xDone AND (Info[11].lrActualPosition = lrPos11 + 50.0);
+END_IF
+
+IF (n >= 2500) AND xStallResolved THEN xTestDone := TRUE; END_IF
+
+// -- axes and drives -------------------------------------------
+FOR i := 1 TO 11 DO
+    Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
+    Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
+END_FOR
+
+// -- STOP reports DONE only at standstill (first DONE seen) -----
+IF (State[7].eCmdActive = AXIS_STOP) AND State[7].xDone AND NOT xStopDoneSeen7 THEN
+    xStopDoneSeen7  := TRUE;
+    chkStopPvAtRest := (Emu[7].lrVelocity = 0.0);
+END_IF
+IF (State[10].eCmdActive = AXIS_STOP) AND State[10].xDone AND NOT xStopDoneSeen10 THEN
+    xStopDoneSeen10 := TRUE;
+    chkStopPpAtRest := (Emu[10].lrVelocity = 0.0);
+END_IF

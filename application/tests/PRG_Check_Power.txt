@@ -1,0 +1,191 @@
+(* ============================================================
+   PRG_Check_Power - regression checks: enable, quick stop, reset, state
+
+   Eight independent axes (FB_AxisCtrl + FB_CiA402_Emu), all run in
+   parallel; each one plays one case on the shared cycle counter n.
+   Every chk* variable must end TRUE.
+
+     1  ENABLE then DISABLE                      chkEnable, chkStateIdle, chkDisable
+     2  ENABLE with a drive fault already latched,
+        cause gone                               chkEnableAfterFault
+     3  ENABLE with a fault whose cause persists chkEnableFaultStays
+     4  quick stop (xEmergencyStop = FALSE) from
+        velocity, drive option 2 (to Switch On
+        Disabled), then release                  chkQsStops, chkQsNotEnabled, chkQsRecover
+     5  same, drive option 6 (stays in Quick Stop
+        Active)                                  chkQs6Stops, chkQs6Recover
+     6  drive fault while enabled, RESET, ENABLE chkFaultState, chkResetDrive, chkEnableAfterReset
+     7  following error in velocity, RESET,
+        ENABLE                                   chkFeError, chkResetFe, chkEnableAfterFe
+     8  HOME with the mode refused (leaf FB
+        timeout), RESET, HOME                    chkHomeModeTimeout, chkResetLeaf, chkHomeAfterReset
+
+   Timing: n counts cycles; the FBs' timeouts run on real time (TON),
+   and a cycle never takes less than its 1 ms period, so n ms of the
+   bench are at least n ms of real time.
+   Development test bench, not part of the library.
+   ============================================================ *)
+
+PROGRAM PRG_Check_Power
+VAR
+    Axis  : ARRAY[1..8] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..8] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..8] OF ST_MOVE_DATA;
+    State : ARRAY[1..8] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..8] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..8] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..8] OF FB_CiA402_Emu;
+    i     : INT;
+    n     : UDINT;           // bench cycle
+
+    chkEnable           : BOOL;
+    chkStateIdle        : BOOL;
+    chkDisable          : BOOL;
+    chkEnableAfterFault : BOOL;
+    chkEnableFaultStays : BOOL;
+    chkQsStops          : BOOL;
+    chkQsNotEnabled     : BOOL;
+    chkQsRecover        : BOOL;
+    chkQs6Stops         : BOOL;
+    chkQs6Recover       : BOOL;
+    chkFaultState       : BOOL;
+    chkResetDrive       : BOOL;
+    chkEnableAfterReset : BOOL;
+    chkFeError          : BOOL;
+    chkResetFe          : BOOL;
+    chkEnableAfterFe    : BOOL;
+    chkHomeModeTimeout  : BOOL;
+    chkResetLeaf        : BOOL;
+    chkHomeAfterReset   : BOOL;
+
+    xTestDone : BOOL;
+END_VAR
+
+IF n = 0 THEN
+    FOR i := 1 TO 8 DO
+        Ctrl[i].xSimulation    := FALSE;
+        Ctrl[i].Scale          := 1.0;
+        Ctrl[i].CycleTime      := 0.001;
+        Ctrl[i].PositionWindow := 0.5;
+        Data[i].lrVelocity     := 50.0;
+        Data[i].lrAcceleration := 1000.0;
+        Data[i].lrDeceleration := 1000.0;
+        Data[i].lrJerk         := 10000.0;
+    END_FOR
+    Emu[5].iQuickStopOption := 6;
+END_IF
+IF NOT xTestDone THEN n := n + 1; END_IF
+
+// -- 1: enable / disable ---------------------------------------
+IF n = 1 THEN Ctrl[1].eCmd := AXIS_ENABLE; END_IF
+IF n = 300 THEN
+    chkEnable := (State[1].eCmdActive = AXIS_ENABLE) AND State[1].xDone
+                 AND Info[1].xEnabled AND (Emu[1].iState = 4);
+    chkStateIdle := (f_GetState(State[1].eState) = TO_DINT(AXIS_STATE_IDLE))
+                    AND (f_GetProgress(State[1].eState) = PROGRESS_DONE);
+    Ctrl[1].eCmd := AXIS_DISABLE;
+END_IF
+IF n = 600 THEN
+    chkDisable := (State[1].eCmdActive = AXIS_DISABLE) AND State[1].xDone
+                  AND NOT Info[1].xEnabled AND (Emu[1].iState = 1);
+END_IF
+
+// -- 2: enable with a latched fault whose cause is gone ---------
+IF n = 1 THEN Emu[2].xInjectFault := TRUE; END_IF
+IF n = 10 THEN Emu[2].xInjectFault := FALSE; END_IF
+IF n = 50 THEN Ctrl[2].eCmd := AXIS_ENABLE; END_IF
+IF n = 2000 THEN
+    chkEnableAfterFault := State[2].xDone AND Info[2].xEnabled AND NOT State[2].xError
+                           AND (Emu[2].iState = 4);
+END_IF
+
+// -- 3: enable with a fault that stays --------------------------
+IF n = 1 THEN Emu[3].xInjectFault := TRUE; END_IF
+IF n = 50 THEN Ctrl[3].eCmd := AXIS_ENABLE; END_IF
+IF n = 2000 THEN
+    chkEnableFaultStays := State[3].xError AND NOT Info[3].xEnabled AND (Emu[3].iState = 7);
+END_IF
+
+// -- 4/5: quick stop from velocity, release ---------------------
+FOR i := 4 TO 5 DO
+    IF n = 1 THEN Ctrl[i].eCmd := AXIS_ENABLE; END_IF
+    IF n = 300 THEN Ctrl[i].eCmd := AXIS_MOVE_VELOCITY; END_IF
+    IF n = 600 THEN Ctrl[i].xEmergencyStop := FALSE; END_IF
+    IF n = 900 THEN
+        IF i = 4 THEN
+            chkQsStops      := (Emu[i].lrVelocity = 0.0) AND (Emu[i].iState = 1);
+            chkQsNotEnabled := NOT Info[i].xEnabled;
+        ELSE
+            chkQs6Stops     := (Emu[i].lrVelocity = 0.0) AND (Emu[i].iState = 5);
+        END_IF
+        Ctrl[i].xEmergencyStop := TRUE;
+        Ctrl[i].eCmd := AXIS_ENABLE;
+    END_IF
+    IF n = 2500 THEN
+        IF i = 4 THEN
+            chkQsRecover  := (Emu[i].iState = 4) AND Info[i].xEnabled AND State[i].xDone AND NOT State[i].xError;
+        ELSE
+            chkQs6Recover := (Emu[i].iState = 4) AND Info[i].xEnabled AND State[i].xDone AND NOT State[i].xError;
+        END_IF
+    END_IF
+END_FOR
+
+// -- 6: drive fault while enabled, reset, enable ----------------
+IF n = 1 THEN Ctrl[6].eCmd := AXIS_ENABLE; END_IF
+IF n = 300 THEN Emu[6].xInjectFault := TRUE; END_IF
+IF n = 310 THEN Emu[6].xInjectFault := FALSE; END_IF
+IF n = 600 THEN
+    chkFaultState := State[6].xError
+                     AND (f_GetState(State[6].eState) = TO_DINT(AXIS_STATE_ERROR))
+                     AND (f_GetProgress(State[6].eState) = PROGRESS_ERROR)
+                     AND (State[6].DiagCode <> DIAG_OK) AND (State[6].FirstFaultCode <> DIAG_OK);
+    Ctrl[6].eCmd := AXIS_RESET;
+END_IF
+IF n = 1500 THEN
+    chkResetDrive := (State[6].eCmdActive = AXIS_RESET) AND State[6].xDone AND NOT State[6].xError
+                     AND (Emu[6].iState <> 7);
+    Ctrl[6].eCmd := AXIS_ENABLE;
+END_IF
+IF n = 2500 THEN
+    chkEnableAfterReset := State[6].xDone AND Info[6].xEnabled AND (Emu[6].iState = 4);
+END_IF
+
+// -- 7: following error in velocity, reset, enable --------------
+IF n = 1 THEN Ctrl[7].eCmd := AXIS_ENABLE; END_IF
+IF n = 300 THEN Ctrl[7].eCmd := AXIS_MOVE_VELOCITY; END_IF
+IF n = 600 THEN Emu[7].xInjectFollowingError := TRUE; END_IF
+IF n = 700 THEN
+    chkFeError := State[7].xError;
+    Emu[7].xInjectFollowingError := FALSE;
+    Ctrl[7].eCmd := AXIS_RESET;
+END_IF
+IF n = 1500 THEN
+    chkResetFe := (State[7].eCmdActive = AXIS_RESET) AND State[7].xDone AND NOT State[7].xError;
+    Ctrl[7].eCmd := AXIS_ENABLE;
+END_IF
+IF n = 2500 THEN
+    chkEnableAfterFe := State[7].xDone AND Info[7].xEnabled AND NOT State[7].xError;
+END_IF
+
+// -- 8: homing with the mode refused, reset, homing --------------
+IF n = 1 THEN Ctrl[8].eCmd := AXIS_ENABLE; END_IF
+IF n = 300 THEN Emu[8].xInjectModeRefused := TRUE; Ctrl[8].eCmd := AXIS_HOME; END_IF
+IF n = 3000 THEN
+    chkHomeModeTimeout := (State[8].eCmdActive = AXIS_HOME) AND State[8].xError;
+    Emu[8].xInjectModeRefused := FALSE;
+    Ctrl[8].eCmd := AXIS_RESET;
+END_IF
+IF n = 3500 THEN
+    chkResetLeaf := State[8].xDone AND NOT State[8].xError;
+    Ctrl[8].eCmd := AXIS_HOME;
+END_IF
+IF n = 4000 THEN
+    chkHomeAfterReset := (State[8].eCmdActive = AXIS_HOME) AND State[8].xDone AND NOT State[8].xError;
+    xTestDone := TRUE;
+END_IF
+
+// -- axes and drives -------------------------------------------
+FOR i := 1 TO 8 DO
+    Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
+    Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
+END_FOR

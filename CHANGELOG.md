@@ -57,6 +57,11 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   control, PP/PV/HM/CSP, halt, touch probe and injectable faults (drive fault with error code, following error,
   homing stall, mode refused, communication lost). All five benches now run against it, with
   `Ctrl.xSimulation := FALSE`, instead of a few lines that derived the StatusWord from the ControlWord.
+- Regression benches `PRG_Check_Power`, `PRG_Check_Motion`, `PRG_Check_Csp`, `PRG_Check_Probe`, `PRG_Check_Itf`,
+  `PRG_Check_Bridge`, and `PRG_MultiAxis_Test` extended to four axes: 68 checks (`chk*`, each must end TRUE)
+  covering enable, quick stop, reset, homing, PP, PV, jog, CSP + OTG, stop, command changes, touch probe,
+  state decoding, `I_Axis` versus `Ctrl`, multi-axis and the I/O bridge. 18 checks fail today on known defects
+  that the next fixes address.
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

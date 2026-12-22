@@ -1,0 +1,103 @@
+(* ============================================================
+   PRG_Check_Probe - regression checks: touch probe through FB_AxisCtrl
+
+   Four independent axes moving at 200 counts/s (Scale 1), so every
+   latched value is a distinct position. The probe input of the emulated
+   drive is driven by the bench; the expected value is the position the
+   drive had on the edge. Every chk* variable must end TRUE.
+
+     1  rising edge                              chkTpRising
+     2  falling edge                             chkTpFalling
+     3  rising and falling armed together        chkTpBoth (both values, as PLC_APP measures)
+     4  armed, no edge: capture timeout (5 s)    chkTpErrIsolated (probe error, the axis
+                                                 keeps moving without error)
+
+   Development test bench, not part of the library.
+   ============================================================ *)
+
+PROGRAM PRG_Check_Probe
+VAR
+    Axis  : ARRAY[1..4] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..4] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..4] OF ST_MOVE_DATA;
+    State : ARRAY[1..4] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..4] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..4] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..4] OF FB_CiA402_Emu;
+    i     : INT;
+    n     : UDINT;
+    tStart : TIME;
+    diRise : ARRAY[1..4] OF DINT;   // drive position on the rising edge
+    diFall : ARRAY[1..4] OF DINT;   // drive position on the falling edge
+    xTpErrResolved : BOOL;
+
+    chkTpRising      : BOOL;
+    chkTpFalling     : BOOL;
+    chkTpBoth        : BOOL;
+    chkTpErrIsolated : BOOL;
+
+    xTestDone : BOOL;
+END_VAR
+
+IF n = 0 THEN
+    tStart := TIME();
+    FOR i := 1 TO 4 DO
+        Ctrl[i].xSimulation    := FALSE;
+        Ctrl[i].Scale          := 1.0;
+        Ctrl[i].CycleTime      := 0.001;
+        Data[i].lrVelocity     := 200.0;
+        Data[i].lrAcceleration := 1000.0;
+        Data[i].lrDeceleration := 1000.0;
+    END_FOR
+END_IF
+IF NOT xTestDone THEN n := n + 1; END_IF
+IF n = 1 THEN
+    FOR i := 1 TO 4 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
+END_IF
+IF n = 100 THEN
+    FOR i := 1 TO 4 DO Ctrl[i].eCmd := AXIS_MOVE_VELOCITY; END_FOR
+END_IF
+IF n = 300 THEN
+    FOR i := 1 TO 4 DO Ctrl[i].xTouchProbeEnable := TRUE; END_FOR
+    Ctrl[1].xTouchProbeRising  := TRUE;
+    Ctrl[2].xTouchProbeFalling := TRUE;
+    Ctrl[3].xTouchProbeRising  := TRUE;
+    Ctrl[3].xTouchProbeFalling := TRUE;
+    Ctrl[4].xTouchProbeRising  := TRUE;
+END_IF
+
+// probe input: axis 1 rises at 400; axis 2 rises at 350, falls at 400;
+// axis 3 rises at 400, falls at 450; axis 4 never
+Emu[1].xProbeInput := (n >= 400);
+Emu[2].xProbeInput := (n >= 350) AND (n < 400);
+Emu[3].xProbeInput := (n >= 400) AND (n < 450);
+
+// -- axes and drives -------------------------------------------
+FOR i := 1 TO 4 DO
+    Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
+    Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
+END_FOR
+
+IF n = 400 THEN
+    diRise[1] := LREAL_TO_DINT(Emu[1].lrPosition);
+    diFall[2] := LREAL_TO_DINT(Emu[2].lrPosition);
+    diRise[3] := LREAL_TO_DINT(Emu[3].lrPosition);
+END_IF
+IF n = 450 THEN diFall[3] := LREAL_TO_DINT(Emu[3].lrPosition); END_IF
+
+IF n = 600 THEN
+    chkTpRising  := Info[1].xTouchProbeDoneR AND (Info[1].TouchProbeRisingValue = diRise[1]);
+    chkTpFalling := Info[2].xTouchProbeDoneF AND (Info[2].TouchProbeFallingValue = diFall[2]);
+    chkTpBoth    := Info[3].xTouchProbeDoneR AND Info[3].xTouchProbeDoneF
+                    AND (Info[3].TouchProbeRisingValue = diRise[3])
+                    AND (Info[3].TouchProbeFallingValue = diFall[3]);
+END_IF
+
+// -- 4: capture timeout must not stop the axis (time based) -----
+IF Info[4].xTouchProbeError AND NOT chkTpErrIsolated THEN
+    chkTpErrIsolated := NOT State[4].xError AND State[4].xDone
+                        AND (State[4].eCmdActive = AXIS_MOVE_VELOCITY) AND (Emu[4].lrVelocity = 200.0);
+END_IF
+xTpErrResolved := Info[4].xTouchProbeError OR (TIME() - tStart > T#15S);
+
+IF (n >= 600) AND xTpErrResolved THEN xTestDone := TRUE; END_IF

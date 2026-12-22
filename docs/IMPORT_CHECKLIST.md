@@ -113,7 +113,7 @@ TwinCAT bridge `SML_TC3Link`):
 - [ ] `MAIN`         (POU → Program; *application*: instantiates the bridge FBs + runs the axis loop)
 
 ### 1k. Test benches (POU → Program) — development
-- [ ] `PRG_LevelA_Test`, `PRG_LevelB_Test`, `PRG_MultiAxis_Test`, `PRG_Interface_Test`, `PRG_Sequence_Test` + `FB_CiA402_Emu`
+- [ ] `PRG_LevelA_Test`, `PRG_LevelB_Test`, `PRG_MultiAxis_Test`, `PRG_Interface_Test`, `PRG_Sequence_Test`, `PRG_Check_*` + `FB_CiA402_Emu`
 
 ---
 

@@ -116,7 +116,7 @@ esplicitamente, es. il bridge TwinCAT `SML_TC3Link`):
 - [ ] `MAIN`         (POU → Program; *applicazione*: istanzia gli FB bridge + ciclo assi)
 
 ### 1j. Banchi di prova (POU → Program) — sviluppo
-- [ ] `PRG_LevelA_Test`, `PRG_LevelB_Test`, `PRG_MultiAxis_Test`, `PRG_Interface_Test`, `PRG_Sequence_Test` + `FB_CiA402_Emu`
+- [ ] `PRG_LevelA_Test`, `PRG_LevelB_Test`, `PRG_MultiAxis_Test`, `PRG_Interface_Test`, `PRG_Sequence_Test`, `PRG_Check_*` + `FB_CiA402_Emu`
 
 ---
 

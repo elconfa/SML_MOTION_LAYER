@@ -401,7 +401,7 @@ GVL_AXIS.Ctrl[1].xEmergencyStop := TRUE;    // consenso marcia (TRUE = run)
 | File | Ruolo |
 |---|---|
 | `f_GetProgress` / `f_GetState` | scompongono lo stato combinato |
-| `PRG_LevelA_Test` / `PRG_LevelB_Test` / `PRG_MultiAxis_Test` / `PRG_Interface_Test` / `PRG_Sequence_Test` | banchi in simulazione |
+| `PRG_LevelA_Test` / `PRG_LevelB_Test` / `PRG_MultiAxis_Test` / `PRG_Interface_Test` / `PRG_Sequence_Test` / `PRG_Check_*` | banchi in simulazione |
 
 ---
 

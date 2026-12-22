@@ -1,0 +1,140 @@
+(* ============================================================
+   PRG_Check_Bridge - regression checks: I/O bridge and bus mapping
+
+   Local arrays of two axes, filled with distinct values per field and
+   per axis, copied by the library bridge FBs. Every chk* variable must
+   end TRUE.
+
+     FB_IoLink_In   all 12 drive input fields reach OpenSML_Axis    chkIoIn
+     FB_IoLink_Out  all 10 drive output fields reach ST_DriveOut    chkIoOut
+     xEnable FALSE  nothing is copied (bypass)                      chkIoBypass
+     FB_Mapping_In  bus command/setpoint -> Ctrl/Data               chkMapIn
+     FB_Mapping_Out State/Info -> bus                               chkMapOut
+     sizes          every struct fits its bus block, MAP_SIZE_ constants   chkMapSize
+
+   Development test bench, not part of the library.
+   ============================================================ *)
+
+PROGRAM PRG_Check_Bridge
+VAR
+    DriveIn  : ARRAY[1..2] OF ST_DriveIn;
+    DriveOut : ARRAY[1..2] OF ST_DriveOut;
+    Axis     : ARRAY[1..2] OF OpenSML_Axis;
+    AxisByp  : ARRAY[1..2] OF OpenSML_Axis;   // target of the bypassed copy
+    OutByp   : ARRAY[1..2] OF ST_DriveOut;
+    CtrlBus  : ARRAY[1..2] OF U_AXIS_CTRL;
+    DataBus  : ARRAY[1..2] OF U_MOVE_DATA;
+    StateBus : ARRAY[1..2] OF U_AXIS_STATE;
+    InfoBus  : ARRAY[1..2] OF U_AXIS_INFO;
+    Ctrl     : ARRAY[1..2] OF ST_AXIS_CTRL;
+    Data     : ARRAY[1..2] OF ST_MOVE_DATA;
+    State    : ARRAY[1..2] OF ST_AXIS_STATE;
+    Info     : ARRAY[1..2] OF ST_AXIS_INFO;
+    ioIn     : FB_IoLink_In;
+    ioOut    : FB_IoLink_Out;
+    ioInByp  : FB_IoLink_In;
+    ioOutByp : FB_IoLink_Out;
+    mapIn    : FB_Mapping_In;
+    mapOut   : FB_Mapping_Out;
+    i        : INT;
+    b        : INT;          // per-axis value offset
+
+    chkIoIn     : BOOL;
+    chkIoOut    : BOOL;
+    chkIoBypass : BOOL;
+    chkMapIn    : BOOL;
+    chkMapOut   : BOOL;
+    chkMapSize  : BOOL;
+
+    xTestDone : BOOL;
+END_VAR
+
+IF NOT xTestDone THEN
+    // -- distinct values --------------------------------------
+    FOR i := 1 TO 2 DO
+        b := i * 100;
+        DriveIn[i].StatusWord                   := TO_UINT(b + 1);
+        DriveIn[i].Modes_of_operation_display   := TO_SINT(i + 1);
+        DriveIn[i].Torque_Actual_Value          := TO_INT(b + 3);
+        DriveIn[i].Position_Actual_Value        := TO_DINT(b + 4);
+        DriveIn[i].Velocity_Actual_Value        := TO_DINT(b + 5);
+        DriveIn[i].Current_Actual_Value         := TO_INT(b + 6);
+        DriveIn[i].Following_Error_Actual_Value := TO_DINT(b + 7);
+        DriveIn[i].Error_Code                   := TO_UINT(b + 8);
+        DriveIn[i].Digital_Inputs               := TO_UDINT(b + 9);
+        DriveIn[i].TouchProbe_StatusWord        := TO_UINT(b + 10);
+        DriveIn[i].TouchProbe_Rising_Value      := TO_DINT(b + 11);
+        DriveIn[i].TouchProbe_Falling_Value     := TO_DINT(b + 12);
+
+        Axis[i].ControlWord            := TO_UINT(b + 21);
+        Axis[i].Modes_of_operation     := TO_SINT(i + 21);
+        Axis[i].Target_Position        := TO_DINT(b + 23);
+        Axis[i].Profile_Velocity       := TO_UDINT(b + 24);
+        Axis[i].Target_Velocity        := TO_DINT(b + 25);
+        Axis[i].Target_Torque          := TO_INT(b + 26);
+        Axis[i].Profile_Acceleration   := TO_UDINT(b + 27);
+        Axis[i].Profile_Deceleration   := TO_UDINT(b + 28);
+        Axis[i].Home_Offset            := TO_DINT(b + 29);
+        Axis[i].TouchProbe_ControlWord := TO_UINT(b + 30);
+
+        CtrlBus[i].stData.eCmd       := AXIS_MOVE_ABS;
+        CtrlBus[i].stData.Scale      := TO_LREAL(b + 41);
+        CtrlBus[i].stData.HomeOffset := TO_DINT(b + 42);
+        DataBus[i].stData.lrTargetPosition := TO_LREAL(b + 43);
+        DataBus[i].stData.lrJerk           := TO_LREAL(b + 44);
+
+        State[i].eCmdActive   := AXIS_JOG_NEG;
+        State[i].DiagText     := 'bridge test';
+        Info[i].lrActualPosition := TO_LREAL(b + 51);
+        Info[i].TouchProbeFallingValue := TO_DINT(b + 52);
+    END_FOR
+
+    // -- copies -----------------------------------------------
+    ioIn(xEnable := TRUE, DriveIn := DriveIn, Axis := Axis);
+    ioOut(xEnable := TRUE, Axis := Axis, DriveOut := DriveOut);
+    ioInByp(xEnable := FALSE, DriveIn := DriveIn, Axis := AxisByp);
+    ioOutByp(xEnable := FALSE, Axis := Axis, DriveOut := OutByp);
+    mapIn(xEnable := TRUE, CtrlBus := CtrlBus, DataBus := DataBus, Ctrl := Ctrl, Data := Data);
+    mapOut(xEnable := TRUE, State := State, Info := Info, StateBus := StateBus, InfoBus := InfoBus);
+
+    // -- checks -----------------------------------------------
+    chkIoIn := TRUE; chkIoOut := TRUE; chkMapIn := TRUE; chkMapOut := TRUE;
+    FOR i := 1 TO 2 DO
+        b := i * 100;
+        IF (Axis[i].StatusWord <> TO_UINT(b + 1)) OR (Axis[i].Modes_of_operation_display <> TO_SINT(i + 1))
+           OR (Axis[i].Torque_Actual_Value <> TO_INT(b + 3)) OR (Axis[i].Position_Actual_Value <> TO_DINT(b + 4))
+           OR (Axis[i].Velocity_Actual_Value <> TO_DINT(b + 5)) OR (Axis[i].Current_Actual_Value <> TO_INT(b + 6))
+           OR (Axis[i].Following_Error_Actual_Value <> TO_DINT(b + 7)) OR (Axis[i].Error_Code <> TO_UINT(b + 8))
+           OR (Axis[i].Digital_Inputs <> TO_UDINT(b + 9)) OR (Axis[i].TouchProbe_StatusWord <> TO_UINT(b + 10))
+           OR (Axis[i].TouchProbe_Rising_Value <> TO_DINT(b + 11))
+           OR (Axis[i].TouchProbe_Falling_Value <> TO_DINT(b + 12)) THEN
+            chkIoIn := FALSE;
+        END_IF
+        IF (DriveOut[i].ControlWord <> TO_UINT(b + 21)) OR (DriveOut[i].Modes_of_operation <> TO_SINT(i + 21))
+           OR (DriveOut[i].Target_Position <> TO_DINT(b + 23)) OR (DriveOut[i].Profile_Velocity <> TO_UDINT(b + 24))
+           OR (DriveOut[i].Target_Velocity <> TO_DINT(b + 25)) OR (DriveOut[i].Target_Torque <> TO_INT(b + 26))
+           OR (DriveOut[i].Profile_Acceleration <> TO_UDINT(b + 27))
+           OR (DriveOut[i].Profile_Deceleration <> TO_UDINT(b + 28))
+           OR (DriveOut[i].Home_Offset <> TO_DINT(b + 29))
+           OR (DriveOut[i].TouchProbe_ControlWord <> TO_UINT(b + 30)) THEN
+            chkIoOut := FALSE;
+        END_IF
+        IF (Ctrl[i].eCmd <> AXIS_MOVE_ABS) OR (Ctrl[i].Scale <> TO_LREAL(b + 41))
+           OR (Ctrl[i].HomeOffset <> TO_DINT(b + 42)) OR (Data[i].lrTargetPosition <> TO_LREAL(b + 43))
+           OR (Data[i].lrJerk <> TO_LREAL(b + 44)) THEN
+            chkMapIn := FALSE;
+        END_IF
+        IF (StateBus[i].stData.eCmdActive <> AXIS_JOG_NEG) OR (StateBus[i].stData.DiagText <> 'bridge test')
+           OR (InfoBus[i].stData.lrActualPosition <> TO_LREAL(b + 51))
+           OR (InfoBus[i].stData.TouchProbeFallingValue <> TO_DINT(b + 52)) THEN
+            chkMapOut := FALSE;
+        END_IF
+    END_FOR
+    chkIoBypass := (AxisByp[1].StatusWord = 0) AND (AxisByp[2].Position_Actual_Value = 0)
+                   AND (OutByp[1].ControlWord = 0) AND (OutByp[2].Home_Offset = 0);
+    chkMapSize := (SIZEOF(ST_AXIS_CTRL)  <= GVL_SML_CONST.MAP_SIZE_CTRL)
+              AND (SIZEOF(ST_MOVE_DATA)  <= GVL_SML_CONST.MAP_SIZE_DATA)
+              AND (SIZEOF(ST_AXIS_STATE) <= GVL_SML_CONST.MAP_SIZE_STATE)
+              AND (SIZEOF(ST_AXIS_INFO)  <= GVL_SML_CONST.MAP_SIZE_INFO);
+    xTestDone := TRUE;
+END_IF

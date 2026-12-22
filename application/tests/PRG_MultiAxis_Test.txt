@@ -5,11 +5,17 @@
    Simulation harness for the multi-axis orchestration. It uses the
    real GVL_AXIS arrays and runs the SAME logic as MAIN, plus:
      - configuration/stimulus,
-     - FB_CiA402_Emu on the axes under test,
+     - FB_CiA402_Emu on every axis (GVL_App.MAX_AXIS = 4),
      - INDEPENDENCE check (different commands in parallel).
 
-   Axes under test: 1 (MOVE_CSP) and 2 (JOG_POS) at the same time.
-   Expected:  axis 1 -> DONE (in position),  axis 2 -> BUSY (jog).
+   Four axes, four different commands at the same time:
+     axis 1 MOVE_CSP 30 -> DONE in position        chkMulti1
+     axis 2 JOG_POS 20  -> BUSY, jogging at 20     chkMulti2
+     axis 3 MOVE_ABS 100 -> DONE at 100            chkMulti3
+     axis 4 HOME (offset 7), then MOVE_VELOCITY -25
+                        -> homed, at -25           chkMulti4
+     all four commands active in the same cycle    chkMultiIndependent
+   xAx1CspDone / xAx2JogBusy / xIndependent / xTestPassed: as before.
 
    USAGE: run THIS bench INSTEAD of MAIN in simulation (not both in
    the same task). Development bench, not part of the library.
@@ -18,7 +24,7 @@
 PROGRAM PRG_MultiAxis_Test
 VAR
     nAxis : UINT;
-    Emu   : ARRAY[1..2] OF FB_CiA402_Emu;   // drives of the axes under test
+    Emu   : ARRAY[1..4] OF FB_CiA402_Emu;   // drives of the axes
     nStepCycles : UDINT;   // cycles spent in the current step
     step  : INT;
     xTestDone : BOOL;
@@ -28,10 +34,16 @@ VAR
     xAx2JogBusy  : BOOL;
     xIndependent : BOOL;   // different commands active in parallel
     xTestPassed  : BOOL;
+
+    chkMulti1           : BOOL;
+    chkMulti2           : BOOL;
+    chkMulti3           : BOOL;
+    chkMulti4           : BOOL;
+    chkMultiIndependent : BOOL;
 END_VAR
 
-// -- configuration of axes under test (1 and 2), every cycle --
-FOR nAxis := 1 TO 2 DO
+// -- configuration of the axes, every cycle -------------------
+FOR nAxis := 1 TO 4 DO
     GVL_AXIS.Ctrl[nAxis].xSimulation    := FALSE;   // FB_CiA402_Emu plays the drive
     GVL_AXIS.Ctrl[nAxis].xEmergencyStop := TRUE;
     GVL_AXIS.Ctrl[nAxis].Scale          := 1.0;
@@ -41,6 +53,7 @@ FOR nAxis := 1 TO 2 DO
     GVL_AXIS.Data[nAxis].lrDeceleration := 1000.0;
     GVL_AXIS.Data[nAxis].lrJerk         := 10000.0;
 END_FOR
+GVL_AXIS.Ctrl[4].HomeOffset := 7;
 
 // -- sequencer: 300 cycles/step = 300 ms of simulated time ----
 // Counted in cycles, not with a timer: the OTG integrates Ctrl.CycleTime
@@ -55,15 +68,25 @@ IF NOT xTestDone THEN
 END_IF
 
 CASE step OF
-    0:  GVL_AXIS.Ctrl[1].eCmd := AXIS_ENABLE;
-        GVL_AXIS.Ctrl[2].eCmd := AXIS_ENABLE;
+    0:  FOR nAxis := 1 TO 4 DO GVL_AXIS.Ctrl[nAxis].eCmd := AXIS_ENABLE; END_FOR
     2:  // DIFFERENT commands in parallel
         GVL_AXIS.Data[1].lrTargetPosition := 30.0;
         GVL_AXIS.Data[1].lrVelocity       := 50.0;
         GVL_AXIS.Ctrl[1].eCmd := AXIS_MOVE_CSP;    // axis 1: follow (CSP+OTG)
         GVL_AXIS.Data[2].lrVelocity       := 20.0;
         GVL_AXIS.Ctrl[2].eCmd := AXIS_JOG_POS;     // axis 2: jog
-    7:  xTestDone := TRUE;
+        GVL_AXIS.Data[3].lrTargetPosition := 100.0;
+        GVL_AXIS.Data[3].lrVelocity       := 200.0;
+        GVL_AXIS.Ctrl[3].eCmd := AXIS_MOVE_ABS;    // axis 3: PP
+        GVL_AXIS.Ctrl[4].eCmd := AXIS_HOME;        // axis 4: homing
+    5:  GVL_AXIS.Data[4].lrVelocity       := -25.0;
+        GVL_AXIS.Ctrl[4].eCmd := AXIS_MOVE_VELOCITY;
+    7:  chkMulti1 := GVL_AXIS.State[1].xDone AND (ABS(GVL_AXIS.Info[1].lrActualPosition - 30.0) <= 0.5);
+        chkMulti2 := (GVL_AXIS.State[2].eProgress = PROGRESS_BUSY) AND (Emu[2].lrVelocity = 20.0);
+        chkMulti3 := GVL_AXIS.State[3].xDone AND (GVL_AXIS.Info[3].lrActualPosition = 100.0);
+        chkMulti4 := GVL_AXIS.Info[4].xHomed AND GVL_AXIS.State[4].xDone AND (Emu[4].lrVelocity = -25.0)
+                     AND (Emu[4].nHomings = 1);
+        xTestDone := TRUE;
 END_CASE
 
 // -- axis execution (identical to MAIN) -----------------------
@@ -77,8 +100,8 @@ FOR nAxis := 1 TO GVL_App.MAX_AXIS DO
         Info  := GVL_AXIS.Info[nAxis]);
 END_FOR
 
-// -- drives of the axes under test ---------------------------
-FOR nAxis := 1 TO 2 DO
+// -- drives ---------------------------------------------------
+FOR nAxis := 1 TO 4 DO
     Emu[nAxis](Axis := GVL_AXIS.Axis[nAxis], lrCycleTime := GVL_AXIS.Ctrl[nAxis].CycleTime);
 END_FOR
 
@@ -93,5 +116,8 @@ IF (GVL_AXIS.State[2].eCmdActive = AXIS_JOG_POS) AND (GVL_AXIS.State[2].eProgres
 IF (GVL_AXIS.State[1].eCmdActive = AXIS_MOVE_CSP)
    AND (GVL_AXIS.State[2].eCmdActive = AXIS_JOG_POS)
     THEN xIndependent := TRUE; END_IF
+IF xIndependent AND (GVL_AXIS.State[3].eCmdActive = AXIS_MOVE_ABS)
+   AND (GVL_AXIS.State[4].eCmdActive = AXIS_HOME)
+    THEN chkMultiIndependent := TRUE; END_IF
 
 xTestPassed := xAx1CspDone AND xAx2JogBusy AND xIndependent;
