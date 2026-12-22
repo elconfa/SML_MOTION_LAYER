@@ -13,6 +13,14 @@
      4. Clear ControlWord bit 4 = 0
      5. Wait StatusWord bit 10 (Target Reached) = 1
 
+   RELATIVE MOVES (xRelativeMode = TRUE) are computed here and sent to
+   the drive as ABSOLUTE targets (bit 6 always 0), so the result does not
+   depend on the drive's reference for relative moves (0x60F2):
+     - after a move of this FB that reached its target: from that target
+       (no drift from the residual position error);
+     - otherwise (first move, after a stop, an error, a disable, another
+       mode, a move not completed): from the actual position.
+
    States:
      0   Idle - wait for enable + execute
      10  Mode Switch - switch to PP mode 1
@@ -47,6 +55,9 @@ END_VAR
 VAR
     iState : INT;
     xAck   : BOOL; // drive acknowledged the current setpoint (StatusWord.12 seen in state 20)
+    diCmdTarget : DINT; // absolute target sent for the current move
+    diRef       : DINT; // reference for relative moves (valid if xRefValid)
+    xRefValid   : BOOL; // last move reached diRef and the axis was not moved otherwise
 END_VAR
 
 // -- Continuous outputs (updated every cycle while in PP mode) -------------
@@ -71,14 +82,25 @@ CASE iState OF
     0: // Idle
         xDone  := FALSE;
         xError := FALSE;
+        // the axis may have been moved by another mode, or not be powered
+        IF NOT xEnable OR Axis.Modes_of_operation_display <> 1 THEN
+            xRefValid := FALSE;
+        END_IF
 
         IF xEnable THEN
             IF xExecute AND Axis.StatusWord.1 AND NOT Axis.StatusWord.3 THEN
                 // Drive is at least SwitchedOn and no fault - attempt move
                 Axis.ControlWord.5    := xContinueMove;
-                Axis.ControlWord.6    := xRelativeMode;
+                Axis.ControlWord.6    := FALSE;   // always absolute (see header)
                 Axis.Profile_Velocity := udiProfileVelocity;
-                Axis.Target_Position  := diTargetPosition;
+                IF xRelativeMode THEN
+                    IF NOT xRefValid THEN diRef := Axis.Position_Actual_Value; END_IF
+                    diCmdTarget := diRef + diTargetPosition;
+                ELSE
+                    diCmdTarget := diTargetPosition;
+                END_IF
+                xRefValid := FALSE;               // valid again only when this move completes
+                Axis.Target_Position  := diCmdTarget;
                 iState := 10;
             ELSIF xExecute OR Axis.StatusWord.3 THEN
                 iState := 999;
@@ -108,8 +130,11 @@ CASE iState OF
             iState := 999;
         ELSIF xAck AND Axis.StatusWord.10 THEN
             // Target Reached (bit 10) after the acknowledge - move complete
+            // (with Halt, bit 10 only means standstill: not at the target)
             xDone := TRUE;
             Axis.ControlWord.4 := FALSE;
+            diRef     := diCmdTarget;
+            xRefValid := NOT Axis.ControlWord.8;
             iState := 40;
         ELSIF Axis.StatusWord.12 AND NOT xExecute THEN
             // Setpoint acknowledged but xExecute already dropped
@@ -128,13 +153,20 @@ CASE iState OF
         ELSIF Axis.StatusWord.10 THEN
             xDone := TRUE;
             Axis.ControlWord.4 := FALSE;
+            diRef     := diCmdTarget;
+            xRefValid := NOT Axis.ControlWord.8;   // Halt: standstill, not the target
             iState := 40;
         ELSIF xExecute AND Axis.StatusWord.1 AND NOT Axis.StatusWord.3 THEN
             // New move requested - queue it
             Axis.ControlWord.5    := xContinueMove;
-            Axis.ControlWord.6    := xRelativeMode;
+            Axis.ControlWord.6    := FALSE;   // always absolute (see header)
             Axis.Profile_Velocity := udiProfileVelocity;
-            Axis.Target_Position  := diTargetPosition;
+            IF xRelativeMode THEN
+                diCmdTarget := Axis.Position_Actual_Value + diTargetPosition;   // previous move not completed
+            ELSE
+                diCmdTarget := diTargetPosition;
+            END_IF
+            Axis.Target_Position  := diCmdTarget;
             iState := 10;
         END_IF
 
@@ -150,6 +182,7 @@ CASE iState OF
         Axis.Target_Position  := Axis.Position_Actual_Value;
         Axis.ControlWord.4    := FALSE;
         xError := TRUE;
+        xRefValid := FALSE;
         IF NOT xEnable OR xReset THEN
             xError := FALSE;
             iState := 0;

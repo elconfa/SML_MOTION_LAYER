@@ -84,7 +84,7 @@ Imposti `Ctrl.eCmd` al valore voluto. La colonna "DONE quando" dice quando
 | `AXIS_RESET` | reset fault (drive + FB) | — | fault sparito | equivale a MC_Reset; non abilita: dopo un errore del drive/di Power il drive resta disabilitato fino ad `AXIS_ENABLE` |
 | `AXIS_HOME` | homing | `HomeOffset` (in Ctrl) | homing completato | MC_Home |
 | `AXIS_MOVE_ABS` | move assoluto (PP) | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrDeceleration` | target raggiunto | MC_MoveAbsolute |
-| `AXIS_MOVE_REL` | move relativo (PP) | come sopra (`lrTargetPosition` = distanza) | target raggiunto | MC_MoveRelative |
+| `AXIS_MOVE_REL` | move relativo (PP) | come sopra (`lrTargetPosition` = distanza) | target raggiunto | MC_MoveRelative; inviato come assoluto: dal target precedente se quel move è finito, altrimenti dalla posizione attuale |
 | `AXIS_MOVE_VELOCITY` | velocità continua (PV) | `lrVelocity` (con **segno**), `lrAcceleration`, `lrDeceleration` | velocità raggiunta | MC_MoveVelocity |
 | `AXIS_JOG_POS` | jog positivo (tenuto) | `lrVelocity` (magnitudo) | — (moto continuo) | MC_Jog + |
 | `AXIS_JOG_NEG` | jog negativo (tenuto) | `lrVelocity` (magnitudo) | — (moto continuo) | MC_Jog − |

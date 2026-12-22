@@ -48,6 +48,8 @@
      xInjectFollowingError  StatusWord bit 13 while TRUE in Operation Enabled
      xInjectHomeStall       homing starts but the axis never moves or attains home
      xInjectModeRefused     the mode display does not follow a new request
+     xInjectNoSetpointInHalt PP: a new setpoint (rising bit 4) is ignored while
+                            Halt is set (as when a gateway blocks bit 4 during a stop)
      xInjectCommLost        inputs frozen (nothing written to Axis); the drive
                             faults with Error_Code 16#8700 and the PLC sees it
                             when the communication returns
@@ -76,6 +78,7 @@ VAR_INPUT
     xInjectFollowingError : BOOL;           // StatusWord bit 13
     xInjectHomeStall      : BOOL;           // homing never moves / never attains
     xInjectModeRefused    : BOOL;           // mode display frozen
+    xInjectNoSetpointInHalt : BOOL;         // PP: setpoints ignored while halted
     xInjectCommLost       : BOOL;           // inputs frozen, drive faults (16#8700)
 END_VAR
 VAR_OUTPUT
@@ -250,7 +253,7 @@ ELSE
     // profile modes: compute the velocity command
     CASE iMode OF
         1:  // PP: new setpoint handshake
-            IF xCw4Rise THEN
+            IF xCw4Rise AND NOT (xHalt AND xInjectNoSetpointInHalt) THEN
                 IF nAckDelay <= 0 THEN nAckCnt := 1; ELSE nAckCnt := nAckDelay; END_IF
             END_IF
             IF nAckCnt > 0 THEN

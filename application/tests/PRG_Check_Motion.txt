@@ -2,7 +2,7 @@
    PRG_Check_Motion - regression checks: homing, PP, PV, jog, stop,
    command changes
 
-   Eleven independent axes (FB_AxisCtrl + FB_CiA402_Emu) in parallel,
+   Thirteen independent axes (FB_AxisCtrl + FB_CiA402_Emu) in parallel,
    one case each, on the shared cycle counter n (Scale 1: units = counts).
    Every chk* variable must end TRUE.
 
@@ -18,24 +18,30 @@
      9  JOG_POS, release, JOG_NEG, JOG_POS        chkJogFwd, chkJogRelease, chkJogBack, chkJogInvert
     10  MOVE_ABS 1000, STOP, ENABLE              chkStopPp, chkStopPpAtRest, chkStopPpNoResume
     11  MOVE_ABS 1000, STOP, MOVE_REL 50         chkAbsStopRel (ends 50 past the stop position)
+    12  as 11, drive ignores setpoints in Halt   chkRelNoDriveRef (STOP cannot cancel the old
+        target: MOVE_REL must still start from the stop position)
+    13  MOVE_ABS 100, JOG_POS, ENABLE, MOVE_REL 50
+                                                 chkRelAfterJog (from the actual position)
 
    Development test bench, not part of the library.
    ============================================================ *)
 
 PROGRAM PRG_Check_Motion
 VAR
-    Axis  : ARRAY[1..11] OF OpenSML_Axis;
-    Ctrl  : ARRAY[1..11] OF ST_AXIS_CTRL;
-    Data  : ARRAY[1..11] OF ST_MOVE_DATA;
-    State : ARRAY[1..11] OF ST_AXIS_STATE;
-    Info  : ARRAY[1..11] OF ST_AXIS_INFO;
-    Ax    : ARRAY[1..11] OF FB_AxisCtrl;
-    Emu   : ARRAY[1..11] OF FB_CiA402_Emu;
+    Axis  : ARRAY[1..13] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..13] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..13] OF ST_MOVE_DATA;
+    State : ARRAY[1..13] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..13] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..13] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..13] OF FB_CiA402_Emu;
     i     : INT;
     n     : UDINT;
     tStart : TIME;
     lrPos10 : LREAL;          // axis 10: position when STOP completed
     lrPos11 : LREAL;          // axis 11: position when STOP completed
+    lrPos12 : LREAL;          // axis 12: position when STOP completed
+    lrPos13 : LREAL;          // axis 13: position after the jog
     xStopDoneSeen7  : BOOL;
     xStopDoneSeen10 : BOOL;
     xStallResolved  : BOOL;
@@ -61,13 +67,15 @@ VAR
     chkStopPpAtRest   : BOOL;
     chkStopPpNoResume : BOOL;
     chkAbsStopRel     : BOOL;
+    chkRelNoDriveRef  : BOOL;
+    chkRelAfterJog    : BOOL;
 
     xTestDone : BOOL;
 END_VAR
 
 IF n = 0 THEN
     tStart := TIME();
-    FOR i := 1 TO 11 DO
+    FOR i := 1 TO 13 DO
         Ctrl[i].xSimulation    := FALSE;
         Ctrl[i].Scale          := 1.0;
         Ctrl[i].CycleTime      := 0.001;
@@ -82,7 +90,7 @@ IF n = 0 THEN
 END_IF
 IF NOT xTestDone THEN n := n + 1; END_IF
 IF n = 1 THEN
-    FOR i := 1 TO 11 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
+    FOR i := 1 TO 13 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
 END_IF
 
 // -- 1: homing with offset --------------------------------------
@@ -189,10 +197,37 @@ IF n = 2500 THEN
     chkAbsStopRel := State[11].xDone AND (Info[11].lrActualPosition = lrPos11 + 50.0);
 END_IF
 
+// -- 12: as 11, the drive ignores setpoints while halted ---------
+IF n = 1 THEN Emu[12].xInjectNoSetpointInHalt := TRUE; END_IF
+IF n = 200 THEN Data[12].lrTargetPosition := 1000.0; Ctrl[12].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 600 THEN Ctrl[12].eCmd := AXIS_STOP; END_IF
+IF n = 1300 THEN
+    lrPos12 := Info[12].lrActualPosition;
+    Data[12].lrTargetPosition := 50.0;
+    Ctrl[12].eCmd := AXIS_MOVE_REL;
+END_IF
+IF n = 2450 THEN
+    chkRelNoDriveRef := State[12].xDone AND (Info[12].lrActualPosition = lrPos12 + 50.0);
+END_IF
+
+// -- 13: absolute, jog, relative from the actual position -------
+IF n = 200 THEN Data[13].lrTargetPosition := 100.0; Ctrl[13].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 1200 THEN Ctrl[13].eCmd := AXIS_JOG_POS; END_IF
+IF n = 1500 THEN Ctrl[13].eCmd := AXIS_ENABLE; END_IF
+IF n = 1800 THEN
+    lrPos13 := Info[13].lrActualPosition;
+    Data[13].lrTargetPosition := 50.0;
+    Ctrl[13].eCmd := AXIS_MOVE_REL;
+END_IF
+IF n = 2450 THEN
+    chkRelAfterJog := State[13].xDone AND (Info[13].lrActualPosition = lrPos13 + 50.0)
+                      AND (lrPos13 > 100.0);
+END_IF
+
 IF (n >= 2500) AND xStallResolved THEN xTestDone := TRUE; END_IF
 
 // -- axes and drives -------------------------------------------
-FOR i := 1 TO 11 DO
+FOR i := 1 TO 13 DO
     Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
     Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
 END_FOR
