@@ -14,6 +14,9 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   unbound references and could stop the PLC; CODESYS flagged it with 32 C0371 warnings. The methods now store
   the request in an internal buffer that the FB copies into `Ctrl`/`Data` at its next call; the properties and
   the method results return copies taken at the end of the last call.
+- `SML_Home`: homing failed immediately when repeated more than 2 s after the previous one, until the PLC was
+  restarted. The mode-switch and stall timers were reset by assigning `IN := FALSE` without calling them, so
+  they kept running. State 0 now calls both timers.
 
 ### Changed (behavior)
 - A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,

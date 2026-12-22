@@ -52,8 +52,8 @@ CASE iState OF
         xBusy  := FALSE;
         xDone  := FALSE;
         xError := FALSE;
-        tonStall.IN := FALSE;
-        tonMode.IN  := FALSE;
+        tonStall(IN := FALSE); // call, not just assign: a TON only resets when executed
+        tonMode(IN := FALSE);
         Pos_Old := Axis.Position_Actual_Value; // Baseline so state 20 starts correctly
 
         IF xEnable THEN
