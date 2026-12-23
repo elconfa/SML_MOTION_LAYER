@@ -136,7 +136,7 @@ Full variable list: [`docs/API_Reference.md`](docs/API_Reference.md). Command/us
 | `application/src/` | `GVL_App` (`MAX_AXIS`), `GVL_AXIS`, `MAIN`, MAPPING, optional I/O bridge |
 | `application/examples/` | `FB_AxisCycleDemo`, `PLC_APP` (the 2-axis machine) |
 | `application/tests/` | simulation benches (CiA402 emulator) |
-| `docs/` | [API reference](docs/API_Reference.md), manual, I/O linking guide, import checklist, design note |
+| `docs/` | [API reference](docs/API_Reference.md), manual, I/O linking guide, import checklist, [hardware test protocol](docs/HARDWARE_TEST.md), design note |
 | `binaries/` | compiled CoDeSys (`codesys/`) and TwinCAT (`twincat/`) projects (Git LFS) |
 
 ---

@@ -171,6 +171,7 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   bit and the drive's deceleration.
 
 ### Documentation
+- `docs/HARDWARE_TEST.md`: step-by-step test protocol on a real drive, with the known limits to respect.
 - Library and application verified on TwinCAT 3.1 build 4026.29 too: 0 errors, and the regression benches give the
   same results as on CODESYS. `IMPORT_CHECKLIST` lists the platform differences.
 - `library/README`: the CODESYS build steps start from a library template (an empty project has no Library
@@ -201,7 +202,7 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   and RESET not enabling the drive, relative moves after a stop the drive did not see and after a jog, mode refused in PP/PV and a command
   released before its mode switch, the CSP stop (no Halt, limits), CSP DONE waiting for the drive and a
   velocity limit lowered during a CSP move, `xMoving` with a drive that sets bit 14, motion errors kept until
-  RESET: 91 checks, all passing (119 with `PRG_Check_Scale` and `PRG_Check_Supervise`).
+  RESET: 91 checks, all passing (121 with `PRG_Check_Scale`, `PRG_Check_Supervise` and a CSP move after a jog).
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

@@ -137,7 +137,7 @@ Elenco completo variabili: [`docs/API_Reference.it.md`](docs/API_Reference.it.md
 | `application/src/` | `GVL_App` (`MAX_AXIS`), `GVL_AXIS`, `MAIN`, MAPPING, bridge I/O opzionale |
 | `application/examples/` | `FB_AxisCycleDemo`, `PLC_APP` (la macchina a 2 assi) |
 | `application/tests/` | banchi di simulazione (emulatore CiA402) |
-| `docs/` | [riferimento API](docs/API_Reference.it.md), manuale, guida collegamento I/O, checklist, nota di design |
+| `docs/` | [riferimento API](docs/API_Reference.it.md), manuale, guida collegamento I/O, checklist, [protocollo di prova hardware](docs/HARDWARE_TEST.it.md), nota di design |
 | `binaries/` | progetti compilati CoDeSys (`codesys/`) e TwinCAT (`twincat/`) (Git LFS) |
 
 ---
