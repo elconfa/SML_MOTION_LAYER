@@ -21,9 +21,10 @@
    PRIORITY (highest first) for the live DiagCode:
      1 Drive fault (with/without Error_Code)   2 Quick-stop active
      3 Following error                          4 Power FB error
-     5 Home error    6 Move error   7 Velocity error
-     8 Jog error     9 Touch-probe error       10 OTG error
-    11 Internal limit (warning)                12 Drive warning
+     5 Configuration error
+     6 Home error    7 Move error   8 Velocity error
+     9 Jog error    10 Touch-probe error       11 OTG error
+    12 Internal limit (warning)                13 Drive warning
        otherwise OK
 
    INTEGRATION
@@ -52,6 +53,7 @@ VAR_INPUT
     xJogError        : BOOL;
     xTouchProbeError : BOOL;
     xOtgError        : BOOL;   // FB_S7RTT_OTG constraint error (CSP/OTG paths)
+    xConfigError     : BOOL;   // invalid axis configuration (negative scale)
 END_VAR
 VAR_OUTPUT
     // -- Live condition ----------------------------------------
@@ -106,6 +108,10 @@ ELSIF Axis.StatusWord.13 THEN
 ELSIF xPowerError THEN
     DiagCode := DIAG_POWER_ERROR;
     DiagText := 'Power sequence error - SML_Power timed out';
+
+ELSIF xConfigError THEN
+    DiagCode := DIAG_CONFIG_ERROR;
+    DiagText := 'Configuration error - negative scale in Ctrl';
 
 ELSIF xHomeError THEN
     DiagCode := DIAG_HOME_ERROR;

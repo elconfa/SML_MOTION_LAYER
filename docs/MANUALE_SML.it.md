@@ -312,7 +312,9 @@ Un errore TouchProbe va nella **diagnostica** e in `Info.xTouchProbeError`, ma
 |---|---|---|
 | `xEmergencyStop` | TRUE | **TRUE = marcia**, FALSE = quick-stop (CiA402 bit 2). Tienilo TRUE per funzionare |
 | `xSimulation` | FALSE | specchia `Target → Actual` (test senza drive) |
-| `Scale` | 4096.0 | counts per unità utente. **> 0** |
+| `Scale` | 4096.0 | counts per unità utente. **> 0**. Per invertire l'asse usa la polarità del drive (0x607E), non una scala negativa |
+| `VelocityScale` | 0 | unità di velocità del drive per unità/s, per i drive la cui velocità non è in counts/s (giri/min, 0,1 giri/min…). **0 = usa `Scale`** |
+| `AccelerationScale` | 0 | unità di accelerazione del drive per unità/s², stessa regola. **0 = usa `Scale`** |
 | `CycleTime` | 0.001 | periodo del task [s]. Deve combaciare (per l'OTG) |
 | `PositionWindow` | 0.01 | deadband "in posizione" [unità] (CSP) |
 | `StandstillVelocity` | 0.01 | [unità/s] a questa velocità reale o sotto l'asse è fermo (`Info.xMoving`). Mettila appena sopra il rumore di velocità del drive da fermo |
@@ -328,6 +330,24 @@ GVL_AXIS.Ctrl[1].PositionWindow := 0.02;    // "in posizione" entro 0.02 mm (CSP
 GVL_AXIS.Ctrl[1].HomeOffset     := 0;       // lo zero coincide con lo zero macchina
 GVL_AXIS.Ctrl[1].xEmergencyStop := TRUE;    // consenso marcia (TRUE = run)
 ```
+
+**Drive con unità proprie per velocità e accelerazione.** Alcuni drive ricevono la posizione in counts ma la
+velocità (0x6081, 0x60FF, 0x606C) in giri/min o 0,1 giri/min, e l'accelerazione (0x6083, 0x6084) in un'altra
+unità. Leggi le unità nel manuale del drive e imposta le due scale; in `Data` velocità e accelerazioni restano in
+unità utente:
+```pascal
+// stessa vite passo 10 mm; velocita' del drive in giri/min, accelerazione in giri/min/s
+GVL_AXIS.Ctrl[1].VelocityScale     := 60.0 / 10.0;   // 1 mm/s   = 6 giri/min
+GVL_AXIS.Ctrl[1].AccelerationScale := 60.0 / 10.0;   // 1 mm/s^2 = 6 giri/min/s
+```
+I valori nei PDO sono interi: con un'unità grossolana la velocità viene arrotondata (qui, con 1 giro/min, a passi
+di 0,17 mm/s) e un'accelerazione molto piccola può diventare 0. Il CSP usa solo `Scale`.
+
+**Scala negativa** → `State.xError` con `DIAG_CONFIG_ERROR`. I nuovi comandi di moto non vengono eseguiti; velocità,
+jog e CSP rampano a fermo, mentre un moto PP o un homing già inviato al drive arriva alla fine. Intanto le
+conversioni usano le ultime scale valide. L'errore sparisce da solo quando la scala torna valida, senza
+`AXIS_RESET`: se in `eCmd` c'è ancora un comando di moto, a quel punto viene eseguito. Se l'asse non deve muoversi,
+metti `eCmd` ad `AXIS_ENABLE` prima di correggere la scala.
 
 `Data`: `lrTargetPosition` [unità], `lrVelocity` [unità/s, con segno per PV],
 `lrAcceleration`, `lrDeceleration` [unità/s²], `lrJerk` [unità/s³, solo CSP].
@@ -509,6 +529,7 @@ END_IF
 | `DIAG_JOG_ERROR` | 24 | FB | errore jog (`SML_ProfileVelocity_Jog`) | `AXIS_JOG_POS/NEG` |
 | `DIAG_TOUCHPROBE_ERROR` | 25 | FB | errore TouchProbe (**non** ferma il moto) | TouchProbe |
 | `DIAG_OTG_ERROR` | 26 | FB | vincoli OTG non validi (limiti / `CycleTime`) | `AXIS_MOVE_CSP` |
+| `DIAG_CONFIG_ERROR` | 27 | FB | `Scale` / `VelocityScale` / `AccelerationScale` negativa; sparisce quando la correggi, senza `AXIS_RESET` | qualsiasi |
 
 Fasce: **0** ok · **1..9** warning (il moto continua) · **10..19** fault del drive ·
 **20..29** fault di un FB foglia. Reset: **`AXIS_RESET`** (pulisce sia il drive sia gli FB foglia).
@@ -520,6 +541,8 @@ Fasce: **0** ok · **1..9** warning (il moto continua) · **10..19** fault del d
 - **Non parte / non si abilita** → `Ctrl.xEmergencyStop` deve essere **TRUE**
   (TRUE = marcia). Controlla `Info.Status.Fault`/`DiagText`.
 - **Muove a posizione sbagliata** → `Ctrl.Scale` errato (counts/unità).
+- **Posizione giusta, velocità o rampa sbagliate** → il drive ha unità proprie per velocità/accelerazione:
+  imposta `Ctrl.VelocityScale` / `Ctrl.AccelerationScale`.
 - **CSP non insegue / traiettoria strana** → `CycleTime` ≠ periodo reale del task.
 - **Secondo move PP non parte** → è discreto: ri-triggera (passa da `AXIS_NULL`) o
   usa `AXIS_MOVE_CSP` per re-targeting online.

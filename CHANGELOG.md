@@ -130,6 +130,12 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   it is latched, new motion commands are not executed (`AXIS_STOP`, `AXIS_DISABLE` and `AXIS_RESET` still are),
   and in CSP the OTG ramps the axis to rest. Before, PV, jog, homing and CSP left the error when the command
   changed. A leaf FB used on its own leaves its error only on `xReset` or when `xEnable` drops.
+- A negative `Ctrl.Scale` is now a configuration error (`DIAG_CONFIG_ERROR`, 27): new motion commands are not
+  executed until it is corrected. Before, positions were mirrored while velocities and accelerations, unsigned in
+  the PDO, became meaningless. To invert an axis use the drive polarity (0x607E). The error clears by itself
+  when the scales are valid; a motion command still present in `eCmd` is then executed.
+- `ST_AXIS_CTRL` grew to 64 bytes (`MAP_SIZE_CTRL` is unchanged and now full). The new fields are at the end: the
+  bus offsets of the existing ones do not change.
 - `AXIS_STOP` from CSP decelerates along the OTG (CSP `lrAcceleration`, `lrJerk`) and keeps ControlWord bit 8
   (Halt) off; DONE comes when the ramp reaches velocity 0. In the other modes `AXIS_STOP` still uses the Halt
   bit and the drive's deceleration.
@@ -140,6 +146,11 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   CODESYS SP18.
 
 ### Added
+- `Ctrl.VelocityScale` and `Ctrl.AccelerationScale`: for drives whose velocity (0x6081, 0x60FF, 0x606C) or
+  acceleration (0x6083, 0x6084) objects are not in counts/s and counts/s² (rpm, 0.1 rpm, rev/s²...). Default 0 =
+  use `Ctrl.Scale`, as before. `SML_Diagnostics` has a new input `xConfigError`.
+- Regression bench `PRG_Check_Scale` (19 checks); the emulated drive can use its own velocity and acceleration
+  units (`lrVelUnit`, `lrAccUnit`).
 - Test bench `PRG_Interface_Test`: commands an axis only through `I_Axis`, including a call before the first
   FB call and the method-versus-`Ctrl` priority.
 - `FB_CiA402_Emu` (test benches only, not in the library): a CiA402 drive emulator with strict device
@@ -153,7 +164,7 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   and RESET not enabling the drive, relative moves after a stop the drive did not see and after a jog, mode refused in PP/PV and a command
   released before its mode switch, the CSP stop (no Halt, limits), CSP DONE waiting for the drive and a
   velocity limit lowered during a CSP move, `xMoving` with a drive that sets bit 14, motion errors kept until
-  RESET: 91 checks, all passing.
+  RESET: 91 checks, all passing (110 with `PRG_Check_Scale`).
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

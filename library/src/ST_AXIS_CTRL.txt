@@ -20,12 +20,17 @@ STRUCT
     Scale          : LREAL := 4096.0;    // [counts/unit] - must be > 0
     CycleTime      : LREAL := 0.001;     // [s] - must match the task (OTG)
     PositionWindow : LREAL := 0.01;      // in-position deadband [units]
-    StandstillVelocity : LREAL := 0.01;  // [units/s] |actual velocity| at or below = at rest (Info.xMoving)
     HomeOffset     : DINT  := 0;         // homing offset [encoder counts] -> 0x607C
 
     // -- TouchProbe (parallel to motion, not an eCmd) ----------
     xTouchProbeEnable  : BOOL;           // arm the TouchProbe hardware
     xTouchProbeRising  : BOOL;           // arm the latch on the rising edge
     xTouchProbeFalling : BOOL;           // arm the latch on the falling edge
+
+    // -- configuration added after v0.9: at the end, so that the bus
+    //    offsets of the fields above do not change ----------------
+    StandstillVelocity : LREAL := 0.01;  // [units/s] |actual velocity| at or below = at rest (Info.xMoving)
+    VelocityScale      : LREAL := 0.0;   // [drive velocity units per unit/s]; 0 = use Scale
+    AccelerationScale  : LREAL := 0.0;   // [drive acceleration units per unit/s^2]; 0 = use Scale
 END_STRUCT
 END_TYPE

@@ -156,6 +156,8 @@ struct mista e le due metà: il padding potrebbe non coincidere.
   altri comandi.
 - **`Ctrl.Scale`** = counts/unità dell'encoder; **`Ctrl.CycleTime`** = periodo
   reale del task (per l'OTG).
+- **`Ctrl.VelocityScale`** / **`Ctrl.AccelerationScale`**: solo se gli oggetti di velocità/accelerazione del drive
+  non sono in counts/s e counts/s² (0 = usa `Scale`).
 - **PDO TouchProbe** (0x60B8/0x60B9/0x60BA/0x60BB): spesso non nel PDO di default →
   aggiungili se usi il TouchProbe.
 - **"Always update variables"** (CoDeSys) o mapping completo (TwinCAT): assicura

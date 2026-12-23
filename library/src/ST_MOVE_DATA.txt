@@ -7,9 +7,10 @@
    before passing them to the leaf FBs (PP/PV/Jog); the CSP/OTG
    path works directly in user units.
 
-   Scaling note: velocity/acceleration scale is assumed equal to
-   position scale (multiply by Scale). For drives whose velocity
-   units 0x6081/0x60FF differ, refine the conversion in the FB.
+   Scaling note: velocity and acceleration use Ctrl.Scale like the
+   position, unless Ctrl.VelocityScale / Ctrl.AccelerationScale are
+   set (drives whose 0x6081/0x60FF/0x606C or 0x6083/0x6084 are not
+   in counts/s, counts/s^2: rpm, 0.1 rpm, rev/s^2 ...).
    ============================================================ *)
 
 TYPE ST_MOVE_DATA :

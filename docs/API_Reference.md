@@ -20,11 +20,13 @@ Convention: **Ctrl** and **Data** are **written by you** (app -> layer); **State
 | `Scale` | LREAL | 4096.0 | counts per user unit (**> 0**) |
 | `CycleTime` | LREAL | 0.001 | task period [s] — must match (OTG/CSP) |
 | `PositionWindow` | LREAL | 0.01 | "in position" deadband [units] (CSP) |
-| `StandstillVelocity` | LREAL | 0.01 | at-rest threshold on the actual velocity [units/s] (`Info.xMoving`) |
 | `HomeOffset` | DINT | 0 | homing offset [encoder counts -> 0x607C] |
 | `xTouchProbeEnable` | BOOL | FALSE | arm the TouchProbe hardware |
 | `xTouchProbeRising` | BOOL | FALSE | arm the latch on the rising edge |
 | `xTouchProbeFalling` | BOOL | FALSE | arm the latch on the falling edge |
+| `StandstillVelocity` | LREAL | 0.01 | at-rest threshold on the actual velocity [units/s] (`Info.xMoving`) |
+| `VelocityScale` | LREAL | 0 | drive velocity units per unit/s (0x6081, 0x60FF, 0x606C); 0 = use `Scale`; negative = `DIAG_CONFIG_ERROR` |
+| `AccelerationScale` | LREAL | 0 | drive acceleration units per unit/s² (0x6083, 0x6084); 0 = use `Scale`; negative = `DIAG_CONFIG_ERROR` |
 
 ### `GVL_AXIS.Data[n]` — motion setpoints (user units)
 | Variable | Type | Default | Meaning |
@@ -183,6 +185,7 @@ For application logic you usually just read `State[n].eProgress` (already the un
 | `DIAG_JOG_ERROR` | 24 | FB | `SML_ProfileVelocity_Jog` | `AXIS_JOG_POS/NEG` |
 | `DIAG_TOUCHPROBE_ERROR` | 25 | FB | `SML_TouchProbe` (does not stop motion) | TouchProbe |
 | `DIAG_OTG_ERROR` | 26 | FB | `FB_S7RTT_OTG` (limits/CycleTime) | `AXIS_MOVE_CSP` |
+| `DIAG_CONFIG_ERROR` | 27 | FB | negative `Scale` / `VelocityScale` / `AccelerationScale` (clears when corrected) | any |
 
 Ranges: **1..9** warning (motion continues) · **10..19** drive fault · **20..29** FB fault.
 Reset with `AXIS_RESET`.

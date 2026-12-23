@@ -66,6 +66,8 @@ VAR_INPUT
     nModeDelay       : INT   := 2;         // cycles before the mode display follows a request
     nAckDelay        : INT   := 2;         // PP: cycles from bit 4 rising to the setpoint acknowledge
     lrMaxVelocity    : LREAL := 100000.0;  // [counts/s] limit in every mode
+    lrVelUnit        : LREAL := 1.0;       // [counts/s] per drive velocity unit (0x6081, 0x60FF, 0x606C)
+    lrAccUnit        : LREAL := 1.0;       // [counts/s2] per drive acceleration unit (0x6083, 0x6084)
     lrDefaultAcc     : LREAL := 10000.0;   // [counts/s2] when Profile_Acceleration/_Deceleration = 0
     lrQuickStopDec   : LREAL := 100000.0;  // [counts/s2] deceleration in Quick Stop Active
     iQuickStopOption : INT   := 2;         // 0x605A: < 5 -> Switch On Disabled after the stop
@@ -224,8 +226,8 @@ xOpEnOld := xOpEn;
 xCw4Rise := cw.4 AND NOT xCw4Old;
 xCw4Old  := cw.4;
 
-IF Axis.Profile_Acceleration = 0 THEN lrAcc := lrDefaultAcc; ELSE lrAcc := UDINT_TO_LREAL(Axis.Profile_Acceleration); END_IF
-IF Axis.Profile_Deceleration = 0 THEN lrDec := lrDefaultAcc; ELSE lrDec := UDINT_TO_LREAL(Axis.Profile_Deceleration); END_IF
+IF Axis.Profile_Acceleration = 0 THEN lrAcc := lrDefaultAcc; ELSE lrAcc := UDINT_TO_LREAL(Axis.Profile_Acceleration) * lrAccUnit; END_IF
+IF Axis.Profile_Deceleration = 0 THEN lrDec := lrDefaultAcc; ELSE lrDec := UDINT_TO_LREAL(Axis.Profile_Deceleration) * lrAccUnit; END_IF
 IF iMode = 6 THEN lrAcc := lrHomeAcc; lrDec := lrHomeAcc; END_IF   // homing has its own ramp
 lrVelCmd := 0.0;
 xSw10 := FALSE;
@@ -274,7 +276,7 @@ ELSE
             END_IF
             IF NOT cw.4 THEN xAck := FALSE; END_IF
 
-            lrVMax := MIN(UDINT_TO_LREAL(Axis.Profile_Velocity), lrMaxVelocity);
+            lrVMax := MIN(UDINT_TO_LREAL(Axis.Profile_Velocity) * lrVelUnit, lrMaxVelocity);
             lrDist := lrPpTarget - lrPosition;
             IF NOT xPpReached THEN
                 lrVelCmd := MIN(lrVMax, SQRT(2.0 * lrDec * ABS(lrDist)));
@@ -282,7 +284,7 @@ ELSE
             END_IF
 
         3:  // PV
-            lrVelCmd := LIMIT(-lrMaxVelocity, DINT_TO_LREAL(Axis.Target_Velocity), lrMaxVelocity);
+            lrVelCmd := LIMIT(-lrMaxVelocity, DINT_TO_LREAL(Axis.Target_Velocity) * lrVelUnit, lrMaxVelocity);
 
         6:  // HM
             IF xCw4Rise THEN
@@ -397,7 +399,7 @@ END_IF
 Axis.StatusWord                   := sw;
 Axis.Modes_of_operation_display   := iMode;
 Axis.Position_Actual_Value        := LREAL_TO_DINT(lrPosition);
-Axis.Velocity_Actual_Value        := LREAL_TO_DINT(lrVelocity);
+Axis.Velocity_Actual_Value        := LREAL_TO_DINT(lrVelocity / lrVelUnit);
 Axis.Error_Code                   := uiErr;
 Axis.TouchProbe_StatusWord        := tpsw;
 IF xInjectFollowingError THEN

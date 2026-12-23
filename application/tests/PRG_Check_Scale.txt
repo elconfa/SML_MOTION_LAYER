@@ -1,0 +1,183 @@
+(* ============================================================
+   PRG_Check_Scale - regression checks: separate scales for velocity
+   and acceleration, configuration errors
+
+   Six independent axes in parallel, position 1000 counts/mm. The
+   emulated drives of axes 1 and 3 take the velocity in rpm (10 mm per
+   turn: 1 mm/s = 6 rpm) and the acceleration in 0.05 rev/s2 (1 mm/s2 =
+   2 units), so a wrong scale gives a wrong motion, not only a wrong PDO.
+   Every chk* variable must end TRUE.
+
+     1  VelocityScale 6, AccelerationScale 2:
+        MOVE_ABS 50 (v 100, a 1000, d 500)       chkScalePdoPp, chkScaleVelPp, chkScaleReach
+        MOVE_VELOCITY -50                        chkScalePdoPv, chkScaleVelPv
+        JOG_NEG 20                               chkScaleJog
+        MOVE_CSP 10 (position scale only)        chkScaleCsp
+     2  both at 0 (default): Scale is used       chkScaleDefault, chkScaleDefReach
+     3  VelocityScale negative, MOVE_ABS         chkCfgError, chkCfgNoMotion;
+        then ENABLE, valid scale, no RESET       chkCfgClears; then MOVE_ABS: chkCfgAfter
+     4  Scale changes sign during a CSP move     chkCfgCspNoJump, chkCfgCspStops (ramp to rest),
+        and is then corrected                    chkCfgCspAfter
+     5  AccelerationScale negative during
+        MOVE_VELOCITY, then DISABLE              chkCfgPvStops, chkCfgDisable
+     6  VelocityScale negative during MOVE_ABS   chkCfgPpEnds (the move already sent ends on its
+                                                 target, the error is shown)
+
+   Development test bench, not part of the library.
+   ============================================================ *)
+
+PROGRAM PRG_Check_Scale
+VAR
+    Axis  : ARRAY[1..6] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..6] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..6] OF ST_MOVE_DATA;
+    State : ARRAY[1..6] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..6] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..6] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..6] OF FB_CiA402_Emu;
+    i     : INT;
+    n     : UDINT;
+    lrPosOld4 : LREAL;       // axis 4: position of the drive, previous cycle [counts]
+    maxStep4  : LREAL;       // axis 4: largest step in one cycle [counts]
+    lrPos4    : LREAL;
+
+    chkScalePdoPp    : BOOL;
+    chkScaleVelPp    : BOOL;
+    chkScaleReach    : BOOL;
+    chkScalePdoPv    : BOOL;
+    chkScaleVelPv    : BOOL;
+    chkScaleJog      : BOOL;
+    chkScaleCsp      : BOOL;
+    chkScaleDefault  : BOOL;
+    chkScaleDefReach : BOOL;
+    chkCfgError      : BOOL;
+    chkCfgNoMotion   : BOOL;
+    chkCfgClears     : BOOL;
+    chkCfgAfter      : BOOL;
+    chkCfgCspNoJump  : BOOL;
+    chkCfgCspStops   : BOOL;
+    chkCfgCspAfter   : BOOL;
+    chkCfgPvStops    : BOOL;
+    chkCfgDisable    : BOOL;
+    chkCfgPpEnds     : BOOL;
+
+    xTestDone : BOOL;
+END_VAR
+
+IF n = 0 THEN
+    FOR i := 1 TO 6 DO
+        Ctrl[i].xSimulation    := FALSE;
+        Ctrl[i].Scale          := 1000.0;
+        Ctrl[i].CycleTime      := 0.001;
+        Ctrl[i].PositionWindow := 0.01;
+        Data[i].lrVelocity     := 100.0;
+        Data[i].lrAcceleration := 1000.0;
+        Data[i].lrDeceleration := 500.0;
+        Data[i].lrJerk         := 10000.0;
+        Emu[i].lrMaxVelocity   := 1.0E9;
+    END_FOR
+    FOR i := 1 TO 3 BY 2 DO
+        Ctrl[i].VelocityScale     := 6.0;
+        Ctrl[i].AccelerationScale := 2.0;
+        Emu[i].lrVelUnit := 10000.0 / 60.0;   // 1 rpm = 10000 counts per turn / 60 s
+        Emu[i].lrAccUnit := 500.0;            // 0.05 rev/s2 = 500 counts/s2
+    END_FOR
+    Ctrl[3].VelocityScale := -6.0;
+END_IF
+IF NOT xTestDone THEN n := n + 1; END_IF
+IF n = 1 THEN
+    FOR i := 1 TO 6 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
+END_IF
+
+// -- 1: three different scales ----------------------------------
+IF n = 200 THEN Data[1].lrTargetPosition := 50.0; Ctrl[1].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 500 THEN
+    chkScalePdoPp := (Axis[1].Target_Position = 50000) AND (Axis[1].Profile_Velocity = 600)
+                     AND (Axis[1].Profile_Acceleration = 2000) AND (Axis[1].Profile_Deceleration = 1000);
+    chkScaleVelPp := (ABS(Emu[1].lrVelocity - 100000.0) < 1.0) AND (Axis[1].Velocity_Actual_Value = 600)
+                     AND (ABS(Info[1].lrActualVelocity - 100.0) < 0.001) AND Info[1].xMoving;
+END_IF
+IF n = 1200 THEN
+    chkScaleReach := State[1].xDone AND (Info[1].lrActualPosition = 50.0) AND NOT Info[1].xMoving;
+    Data[1].lrVelocity := -50.0; Ctrl[1].eCmd := AXIS_MOVE_VELOCITY;
+END_IF
+IF n = 1500 THEN
+    chkScalePdoPv := (Axis[1].Target_Velocity = -300);
+    chkScaleVelPv := State[1].xDone AND (ABS(Emu[1].lrVelocity + 50000.0) < 1.0)
+                     AND (ABS(Info[1].lrActualVelocity + 50.0) < 0.001);
+    Ctrl[1].eCmd := AXIS_ENABLE;
+END_IF
+IF n = 1800 THEN Data[1].lrVelocity := 20.0; Ctrl[1].eCmd := AXIS_JOG_NEG; END_IF
+IF n = 2000 THEN
+    chkScaleJog := (Axis[1].Target_Velocity = -120) AND (ABS(Emu[1].lrVelocity + 20000.0) < 1.0);
+    Ctrl[1].eCmd := AXIS_STOP;
+END_IF
+IF n = 2300 THEN
+    Data[1].lrVelocity := 100.0; Data[1].lrTargetPosition := 10.0; Ctrl[1].eCmd := AXIS_MOVE_CSP;
+END_IF
+IF n = 3900 THEN
+    chkScaleCsp := State[1].xDone AND (Axis[1].Target_Position = 10000) AND (Info[1].lrActualPosition = 10.0);
+END_IF
+
+// -- 2: default, one scale for everything -----------------------
+IF n = 200 THEN Data[2].lrTargetPosition := 50.0; Ctrl[2].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 500 THEN
+    chkScaleDefault := (Axis[2].Target_Position = 50000) AND (Axis[2].Profile_Velocity = 100000)
+                       AND (Axis[2].Profile_Acceleration = 1000000) AND (Axis[2].Profile_Deceleration = 500000)
+                       AND (ABS(Info[2].lrActualVelocity - 100.0) < 0.001);
+END_IF
+IF n = 1200 THEN chkScaleDefReach := State[2].xDone AND (Info[2].lrActualPosition = 50.0); END_IF
+
+// -- 3: invalid configuration from the start --------------------
+IF n = 200 THEN Data[3].lrTargetPosition := 50.0; Ctrl[3].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 500 THEN
+    chkCfgError    := State[3].xError AND (State[3].DiagCode = DIAG_CONFIG_ERROR);
+    chkCfgNoMotion := (Emu[3].lrPosition = 0.0) AND (Emu[3].nSetpoints = 0);
+    Ctrl[3].eCmd := AXIS_ENABLE;
+END_IF
+IF n = 600 THEN Ctrl[3].VelocityScale := 6.0; END_IF
+IF n = 610 THEN
+    chkCfgClears := NOT State[3].xError AND State[3].xDone AND (State[3].DiagCode = DIAG_OK);
+    Ctrl[3].eCmd := AXIS_MOVE_ABS;
+END_IF
+IF n = 1700 THEN chkCfgAfter := State[3].xDone AND (Info[3].lrActualPosition = 50.0); END_IF
+
+// -- 4: the position scale changes sign during a CSP move --------
+IF n = 200 THEN Data[4].lrTargetPosition := 100.0; Data[4].lrVelocity := 50.0; Ctrl[4].eCmd := AXIS_MOVE_CSP; END_IF
+IF n = 800 THEN Ctrl[4].Scale := -1000.0; END_IF
+IF n = 1200 THEN lrPos4 := Emu[4].lrPosition; END_IF
+IF n = 1300 THEN
+    chkCfgCspStops := State[4].xError AND (State[4].DiagCode = DIAG_CONFIG_ERROR)
+                      AND (Emu[4].lrPosition = lrPos4) AND (lrPos4 > 10000.0) AND (lrPos4 < 90000.0);
+    Ctrl[4].Scale := 1000.0;
+END_IF
+IF n = 3900 THEN
+    chkCfgCspNoJump := (maxStep4 <= 50.0 * 1.05);   // 50 mm/s = 50 counts per cycle
+    chkCfgCspAfter  := State[4].xDone AND (Info[4].lrActualPosition = 100.0);
+END_IF
+
+// -- 5: the acceleration scale becomes invalid in velocity -------
+IF n = 200 THEN Data[5].lrVelocity := 50.0; Ctrl[5].eCmd := AXIS_MOVE_VELOCITY; END_IF
+IF n = 500 THEN Ctrl[5].AccelerationScale := -2.0; END_IF
+IF n = 800 THEN
+    chkCfgPvStops := State[5].xError AND (Emu[5].lrVelocity = 0.0) AND (Axis[5].Target_Velocity = 0);
+    Ctrl[5].eCmd := AXIS_DISABLE;
+END_IF
+IF n = 900 THEN chkCfgDisable := NOT Info[5].xEnabled AND (Emu[5].iState <> 4); END_IF
+
+// -- 6: the velocity scale becomes invalid during a PP move ------
+IF n = 200 THEN Data[6].lrTargetPosition := 50.0; Ctrl[6].eCmd := AXIS_MOVE_ABS; END_IF
+IF n = 400 THEN Ctrl[6].VelocityScale := -1.0; END_IF
+IF n = 1300 THEN
+    chkCfgPpEnds := State[6].xError AND (Info[6].lrActualPosition = 50.0) AND (Emu[6].lrVelocity = 0.0);
+END_IF
+
+IF n >= 4000 THEN xTestDone := TRUE; END_IF
+
+// -- axes and drives -------------------------------------------
+FOR i := 1 TO 6 DO
+    Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
+    Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
+END_FOR
+maxStep4  := MAX(maxStep4, ABS(Emu[4].lrPosition - lrPosOld4));
+lrPosOld4 := Emu[4].lrPosition;

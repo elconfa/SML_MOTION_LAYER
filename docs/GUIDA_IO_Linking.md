@@ -145,6 +145,8 @@ Avoid a block `memcpy` between the mixed struct and the two halves: the padding 
   (synchronized latch).
 - **Supported modes**: CSP (mode 8) for the OTG path; PP(1)/PV(3)/HM(6) for the other commands.
 - **`Ctrl.Scale`** = encoder counts/unit; **`Ctrl.CycleTime`** = the real task period (for the OTG).
+- **`Ctrl.VelocityScale`** / **`Ctrl.AccelerationScale`**: only if the drive's velocity/acceleration objects are
+  not in counts/s and counts/s² (0 = use `Scale`).
 - **Touch-probe PDOs** (0x60B8/0x60B9/0x60BA/0x60BB): often not in the default PDO → add them if you
   use the touch-probe.
 - **"Always update variables"** (CoDeSys) or full mapping (TwinCAT): ensures all fields update.

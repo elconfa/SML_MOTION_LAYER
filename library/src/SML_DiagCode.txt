@@ -35,6 +35,7 @@ TYPE SML_DiagCode :
     DIAG_VEL_ERROR        := 23,   // SML_ProfileVelocity error
     DIAG_JOG_ERROR        := 24,   // SML_ProfileVelocity_Jog error
     DIAG_TOUCHPROBE_ERROR := 25,   // SML_TouchProbe error
-    DIAG_OTG_ERROR        := 26    // FB_S7RTT_OTG constraint error (invalid limits / cycle time)
+    DIAG_OTG_ERROR        := 26,   // FB_S7RTT_OTG constraint error (invalid limits / cycle time)
+    DIAG_CONFIG_ERROR     := 27    // Invalid configuration (negative Scale/VelocityScale/AccelerationScale)
 ) UINT;
 END_TYPE

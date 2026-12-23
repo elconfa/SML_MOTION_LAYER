@@ -310,7 +310,9 @@ A touch-probe error goes into the **diagnostics** and into `Info.xTouchProbeErro
 |---|---|---|
 | `xEmergencyStop` | TRUE | **TRUE = run**, FALSE = quick-stop (CiA402 bit 2). Keep it TRUE to operate |
 | `xSimulation` | FALSE | mirror `Target → Actual` (test without a drive) |
-| `Scale` | 4096.0 | counts per user unit. **> 0** |
+| `Scale` | 4096.0 | counts per user unit. **> 0**. To invert the axis use the drive polarity (0x607E), not a negative scale |
+| `VelocityScale` | 0 | drive velocity units per unit/s, for drives whose velocity is not in counts/s (rpm, 0.1 rpm…). **0 = use `Scale`** |
+| `AccelerationScale` | 0 | drive acceleration units per unit/s², same rule. **0 = use `Scale`** |
 | `CycleTime` | 0.001 | task period [s]. Must match (for the OTG) |
 | `PositionWindow` | 0.01 | "in position" deadband [units] (CSP) |
 | `StandstillVelocity` | 0.01 | [units/s] at or below this actual velocity the axis is at rest (`Info.xMoving`). Set it just above the velocity noise of the drive at standstill |
@@ -326,6 +328,23 @@ GVL_AXIS.Ctrl[1].PositionWindow := 0.02;    // "in position" within 0.02 mm (CSP
 GVL_AXIS.Ctrl[1].HomeOffset     := 0;       // zero coincides with the machine zero
 GVL_AXIS.Ctrl[1].xEmergencyStop := TRUE;    // run enable (TRUE = run)
 ```
+
+**Drive with its own velocity/acceleration units.** Some drives take the position in counts but the velocity
+(0x6081, 0x60FF, 0x606C) in rpm or 0.1 rpm, and the acceleration (0x6083, 0x6084) in another unit. Read the
+units in the drive manual and set the two scales; velocities and accelerations in `Data` stay in user units:
+```pascal
+// same 10 mm-pitch screw; drive velocity in rpm, acceleration in rpm/s
+GVL_AXIS.Ctrl[1].VelocityScale     := 60.0 / 10.0;   // 1 mm/s   = 6 rpm
+GVL_AXIS.Ctrl[1].AccelerationScale := 60.0 / 10.0;   // 1 mm/s^2 = 6 rpm/s
+```
+The PDO values are integers: with a coarse unit the velocity is rounded to it (with 1 rpm, steps of 0.17 mm/s
+here), and a very small acceleration can round to 0. CSP uses only `Scale`.
+
+**Negative scale** → `State.xError` with `DIAG_CONFIG_ERROR`. New motion commands are not executed; velocity,
+jog and CSP moves ramp to rest, while a PP move or a homing already sent to the drive ends. The conversions keep
+the last valid scales meanwhile. The error clears by itself when the scale is valid again, without
+`AXIS_RESET`: a motion command still present in `eCmd` is then executed, so put `eCmd` to `AXIS_ENABLE` before
+correcting the scale if the axis must not move.
 
 `Data`: `lrTargetPosition` [units], `lrVelocity` [units/s, signed for PV],
 `lrAcceleration`, `lrDeceleration` [units/s²], `lrJerk` [units/s³, CSP only].
@@ -506,6 +525,7 @@ END_IF
 | `DIAG_JOG_ERROR` | 24 | FB | jog error (`SML_ProfileVelocity_Jog`) | `AXIS_JOG_POS/NEG` |
 | `DIAG_TOUCHPROBE_ERROR` | 25 | FB | TouchProbe error (does **not** stop motion) | TouchProbe |
 | `DIAG_OTG_ERROR` | 26 | FB | invalid OTG constraints (limits / `CycleTime`) | `AXIS_MOVE_CSP` |
+| `DIAG_CONFIG_ERROR` | 27 | FB | negative `Scale` / `VelocityScale` / `AccelerationScale`; clears when corrected, no `AXIS_RESET` | any |
 
 Ranges: **0** ok · **1..9** warning (motion continues) · **10..19** drive fault ·
 **20..29** leaf-FB fault. Reset: **`AXIS_RESET`** (clears both the drive and the leaf FBs).
@@ -517,6 +537,8 @@ Ranges: **0** ok · **1..9** warning (motion continues) · **10..19** drive faul
 - **Won't start / won't enable** → `Ctrl.xEmergencyStop` must be **TRUE** (TRUE = run). Check
   `Info.Status.Fault`/`DiagText`.
 - **Moves to the wrong position** → wrong `Ctrl.Scale` (counts/unit).
+- **Right position, wrong speed or ramp** → the drive has its own velocity/acceleration units: set
+  `Ctrl.VelocityScale` / `Ctrl.AccelerationScale`.
 - **CSP doesn't follow / strange trajectory** → `CycleTime` ≠ the real task period.
 - **Second PP move doesn't start** → it's discrete: re-trigger (go through `AXIS_NULL`) or use
   `AXIS_MOVE_CSP` for online re-targeting.
