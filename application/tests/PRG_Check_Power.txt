@@ -1,7 +1,7 @@
 (* ============================================================
    PRG_Check_Power - regression checks: enable, quick stop, reset, state
 
-   Twelve independent axes (FB_AxisCtrl + FB_CiA402_Emu), all run in
+   Seventeen independent axes (FB_AxisCtrl + FB_CiA402_Emu), all run in
    parallel; each one plays one case on the shared cycle counter n.
    Every chk* variable must end TRUE.
 
@@ -28,6 +28,13 @@
         RESET, MOVE_VELOCITY                     chkPvModeTimeout, chkPvModeRestore, chkPvAfterMode
     12  MOVE_ABS done, MOVE_VELOCITY for one
         cycle, NULL (released before the switch) chkCmdDropEnabled
+    13  quick stop, drive with StatusWord bit 5
+        set in Switch On Disabled, release       chkQsSw5Recover
+  14-16 MOVE_VELOCITY / MOVE_ABS / MOVE_CSP, quick
+        stop, release with the command still
+        written, then NULL and the command again chkQsNoRestart, chkQsNewCmd
+    17  MOVE_VELOCITY, the drive drops to Switch
+        On Disabled by itself, no fault          chkLostNoRestart
 
    Timing: n counts cycles; the FBs' timeouts run on real time (TON),
    and a cycle never takes less than its 1 ms period, so n ms of the
@@ -37,13 +44,13 @@
 
 PROGRAM PRG_Check_Power
 VAR
-    Axis  : ARRAY[1..12] OF OpenSML_Axis;
-    Ctrl  : ARRAY[1..12] OF ST_AXIS_CTRL;
-    Data  : ARRAY[1..12] OF ST_MOVE_DATA;
-    State : ARRAY[1..12] OF ST_AXIS_STATE;
-    Info  : ARRAY[1..12] OF ST_AXIS_INFO;
-    Ax    : ARRAY[1..12] OF FB_AxisCtrl;
-    Emu   : ARRAY[1..12] OF FB_CiA402_Emu;
+    Axis  : ARRAY[1..17] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..17] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..17] OF ST_MOVE_DATA;
+    State : ARRAY[1..17] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..17] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..17] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..17] OF FB_CiA402_Emu;
     i     : INT;
     n     : UDINT;           // bench cycle
 
@@ -76,12 +83,18 @@ VAR
     chkPvModeRestore    : BOOL;
     chkPvAfterMode      : BOOL;
     chkCmdDropEnabled   : BOOL;
+    chkQsSw5Recover     : BOOL;
+    chkQsNoRestart      : BOOL := TRUE;
+    chkQsNewCmd         : BOOL := TRUE;
+    chkLostNoRestart    : BOOL;
+    aCmd  : ARRAY[14..16] OF E_AXIS_CTRL := [AXIS_MOVE_VELOCITY, AXIS_MOVE_ABS, AXIS_MOVE_CSP];
+    aPos  : ARRAY[14..16] OF LREAL;   // position at the release of the quick stop
 
     xTestDone : BOOL;
 END_VAR
 
 IF n = 0 THEN
-    FOR i := 1 TO 12 DO
+    FOR i := 1 TO 17 DO
         Ctrl[i].xSimulation    := FALSE;
         Ctrl[i].Scale          := 1.0;
         Ctrl[i].CycleTime      := 0.001;
@@ -260,8 +273,49 @@ IF n = 2500 THEN
     chkCmdDropEnabled := Info[12].xEnabled AND (Emu[12].iState = 4) AND NOT State[12].xError;
 END_IF
 
+// -- 13: quick stop, bit 5 set in Switch On Disabled -------------
+Emu[13].xInjectSw5 := TRUE;
+IF n = 1 THEN Ctrl[13].eCmd := AXIS_ENABLE; END_IF
+IF n = 600 THEN Ctrl[13].xEmergencyStop := FALSE; END_IF
+IF n = 900 THEN Ctrl[13].xEmergencyStop := TRUE; END_IF
+IF n = 2500 THEN
+    chkQsSw5Recover := (Emu[13].iState = 4) AND Info[13].xEnabled AND State[13].xDone AND NOT State[13].xError;
+END_IF
+
+// -- 14..16: no restart when the quick stop is released -----------
+FOR i := 14 TO 16 DO
+    IF n = 1 THEN Ctrl[i].eCmd := AXIS_ENABLE; Data[i].lrTargetPosition := 60.0; END_IF
+    IF n = 300 THEN Ctrl[i].eCmd := aCmd[i]; END_IF
+    IF n = 600 THEN Ctrl[i].xEmergencyStop := FALSE; END_IF
+    IF n = 900 THEN aPos[i] := Emu[i].lrPosition; Ctrl[i].xEmergencyStop := TRUE; END_IF
+    IF n = 2000 THEN
+        // enabled again, but still where the quick stop left it (1 count of rounding)
+        IF (Emu[i].iState <> 4) OR NOT Info[i].xEnabled OR State[i].xError
+           OR (State[i].eCmdActive <> AXIS_NULL)
+           OR (aPos[i] < 1.0) OR (ABS(Emu[i].lrPosition - aPos[i]) > 1.0) THEN
+            chkQsNoRestart := FALSE;
+        END_IF
+        Ctrl[i].eCmd := AXIS_NULL;
+    END_IF
+    IF n = 2010 THEN Ctrl[i].eCmd := aCmd[i]; END_IF
+    IF n = 3900 THEN
+        IF NOT State[i].xDone OR State[i].xError OR (State[i].eCmdActive <> aCmd[i]) THEN
+            chkQsNewCmd := FALSE;
+        END_IF
+    END_IF
+END_FOR
+
+// -- 17: enable lost without a quick stop from the PLC -----------
+IF n = 1 THEN Ctrl[17].eCmd := AXIS_ENABLE; END_IF
+IF n = 300 THEN Ctrl[17].eCmd := AXIS_MOVE_VELOCITY; END_IF
+Emu[17].xInjectEnableLost := (n = 600);
+IF n = 2000 THEN
+    chkLostNoRestart := (Emu[17].iState = 4) AND Info[17].xEnabled AND NOT State[17].xError
+                        AND (Emu[17].lrVelocity = 0.0);
+END_IF
+
 // -- axes and drives -------------------------------------------
-FOR i := 1 TO 12 DO
+FOR i := 1 TO 17 DO
     Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
     Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
 END_FOR

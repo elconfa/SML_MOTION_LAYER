@@ -78,7 +78,7 @@ Imposti `Ctrl.eCmd` al valore voluto. La colonna "DONE quando" dice quando
 
 | eCmd | Cosa fa | Data usati | DONE quando | Note |
 |---|---|---|---|---|
-| `AXIS_NULL` | nessun comando; mantiene lo stato | — | — | l'asse resta com'è (idle o in errore) |
+| `AXIS_NULL` | nessun comando; mantiene lo stato | — | — | l'asse resta com'è (idle o in errore); da un CSP in moto si ferma in rampa |
 | `AXIS_ENABLE` | abilita il drive (Power on) | — | `Info.xEnabled` | equivale a MC_Power |
 | `AXIS_DISABLE` | disabilita il drive | — | drive non abilitato | Shutdown CiA402 |
 | `AXIS_RESET` | reset fault (drive + FB) | — | fault sparito | equivale a MC_Reset; non abilita: dopo un errore del drive/di Power il drive resta disabilitato fino ad `AXIS_ENABLE` |
@@ -95,6 +95,9 @@ Imposti `Ctrl.eCmd` al valore voluto. La colonna "DONE quando" dice quando
 - Per **abilitare** basta un qualsiasi comando ≠ `AXIS_NULL`/`AXIS_DISABLE`
   (l'enable è implicito). Consigliato: `AXIS_ENABLE` esplicito prima di muovere.
 - **`AXIS_DISABLE`** toglie l'abilitazione. **`AXIS_NULL`** la mantiene.
+- **Dopo un quick stop** (`xEmergencyStop` FALSE), o se il drive perde da solo l'abilitazione, l'asse non riparte: un
+  comando di moto rimasto in `eCmd` viene ignorato (`eCmdActive` = `AXIS_NULL`, `eState` 300 a drive abilitato) finché
+  `eCmd` non cambia. Passa da `AXIS_NULL` e riscrivi il comando.
 - **Move discreto (PP)**: imposta `Data` **poi** `eCmd`. Per un **nuovo** target
   discreto, ri-triggera (passa da `AXIS_NULL` e torna a `AXIS_MOVE_ABS`, oppure
   emetti un altro comando). Per re-targeting **fluido/online** usa `AXIS_MOVE_CSP`

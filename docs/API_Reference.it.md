@@ -15,7 +15,7 @@ Convenzione: **Ctrl** e **Data** le **scrivi tu** (app -> layer); **State** e **
 | Variabile | Tipo | Default | Significato |
 |---|---|---|---|
 | `eCmd` | `E_AXIS_CTRL` | AXIS_NULL | **il comando** (vedi tabella eCmd sotto) |
-| `xEmergencyStop` | BOOL | TRUE | **TRUE = marcia**, FALSE = quick-stop (CiA402 bit 2). Tienilo TRUE |
+| `xEmergencyStop` | BOOL | TRUE | **TRUE = marcia**, FALSE = quick-stop (CiA402 bit 2). Tienilo TRUE. Dopo il rilascio l'asse aspetta che `eCmd` cambi |
 | `xSimulation` | BOOL | FALSE | specchia Target -> Actual (test senza drive) |
 | `Scale` | LREAL | 4096.0 | counts per unita' utente (**> 0**) |
 | `CycleTime` | LREAL | 0.001 | periodo task [s] — deve combaciare (OTG/CSP) |

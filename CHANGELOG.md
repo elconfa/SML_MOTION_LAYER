@@ -25,6 +25,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `AXIS_MOVE_REL` after a stop starts from the stop position, and the interrupted PP move no longer resumes.
 - A negative `Ctrl.Scale` is an error: invert the axis with the drive polarity (0x607E).
 
+- After a quick stop the axis no longer resumes the motion command left in `eCmd`: write `AXIS_NULL`, then the command.
+
 **Only if you use the MAPPING layer (bus)**
 - The `Ctrl` block of each axis is 128 bytes instead of 64 (`MAP_SIZE_CTRL`): from the second axis on its address
   changes, and so do the blocks that follow the `Ctrl` array. Update the process image of the bus master.
@@ -126,7 +128,18 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `SML_Power`: the header and the fault-reset comments said that a new `xExecute` pulse is needed after a
   fault reset; with `xExecute` held TRUE the FB resets a pending fault and enables the drive. Comments only.
 
+- `FB_AxisCtrl`: **unexpected motion.** With a motion command still in `Ctrl.eCmd`, releasing `xEmergencyStop` started the
+  axis again by itself; the same after the drive lost the enable without a fault (see Changed).
+- `FB_AxisCtrl`: **step stop** when `AXIS_MOVE_CSP` was released during the move with `AXIS_NULL`, `AXIS_ENABLE` or
+  `AXIS_RESET`: `Target_Position` froze at once. The OTG now ramps the axis to rest with the limits of the move.
+- `SML_Power`: a drive that keeps StatusWord bit 5 at 1 in Switch On Disabled (CiA402 leaves it free there) was never
+  enabled again after a quick stop. Bit 6 alone now restarts the enable sequence.
+
 ### Changed (behavior)
+- After a quick stop (`xEmergencyStop` = FALSE), or an enable lost without being asked for, a motion command still in
+  `Ctrl.eCmd` counts as `AXIS_NULL` until `Ctrl.eCmd` changes; `State.eCmdActive` shows `AXIS_NULL`. The drive is still
+  enabled again by itself. The same holds for the `I_Axis` methods: calling the same one again is not a new command. The
+  examples `PLC_APP` and `FB_AxisCycleDemo` wait in their step: stop and start the cycle.
 - A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,
   which is also when it was executed before. If the application writes `Ctrl.eCmd` and calls a method in the
   same cycle, the method wins.
@@ -202,7 +215,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   and RESET not enabling the drive, relative moves after a stop the drive did not see and after a jog, mode refused in PP/PV and a command
   released before its mode switch, the CSP stop (no Halt, limits), CSP DONE waiting for the drive and a
   velocity limit lowered during a CSP move, `xMoving` with a drive that sets bit 14, motion errors kept until
-  RESET: 91 checks, all passing (121 with `PRG_Check_Scale`, `PRG_Check_Supervise` and a CSP move after a jog).
+  RESET: 91 checks, all passing (127 with `PRG_Check_Scale`, `PRG_Check_Supervise`, a CSP move after a jog, a CSP
+  move released while moving, and no restart after a quick stop).
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

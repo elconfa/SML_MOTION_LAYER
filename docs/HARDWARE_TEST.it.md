@@ -74,7 +74,7 @@ Leggi nel manuale del drive le unità di questi oggetti. I costruttori non usano
 | A2 | Imposta `Data` per una corsa S a velocità V, senza dare il comando | nessun movimento; i numeri calcolati in P6 sono piccoli rispetto ai limiti di P2 | |
 | A3 | `AXIS_DISABLE` ad asse fermo | `eState` 206, coppia tolta | |
 | A4 | `AXIS_ENABLE`, poi `Ctrl.xEmergencyStop := FALSE` ad asse fermo | `Info.xEnabled` FALSE. Annota la StatusWord e il **bit 5** quando il bit 6 è 1 | |
-| A5 | `Ctrl.xEmergencyStop := TRUE` | il drive si riabilita da solo e resta fermo. Se non accade: `AXIS_DISABLE`, `AXIS_ENABLE`, e annotalo | |
+| A5 | `Ctrl.xEmergencyStop := TRUE` | il drive si riabilita da solo e resta fermo | |
 | A6 | Asse abilitato e fermo: apri lo STO | coppia tolta; se il drive va in fault, `State.xError` TRUE e `DiagCode` 10 o 11 | |
 | A7 | Chiudi lo STO, `AXIS_RESET` | dopo circa 500 ms fault sparito, drive **ancora disabilitato** se era in fault | |
 | A8 | `AXIS_ENABLE` | `eState` 306, nessuno scatto | |
@@ -98,7 +98,7 @@ Leggi nel manuale del drive le unità di questi oggetti. I costruttori non usano
 | B13 | **Jog lontano dalla posizione di abilitazione, `AXIS_STOP`, poi `AXIS_MOVE_CSP`** con target vicino | parte dalla posizione reale, **nessuno scatto** | |
 | B14 | `AXIS_MOVE_CSP` a S, nuovo target durante il moto | moto continuo, nessuna sovraelongazione, `Info.xInPosition` solo sul target | |
 | B15 | Abbassa `lrVelocity` durante un moto CSP | rampa verso il nuovo limite | |
-| B16 | `AXIS_STOP` durante un moto CSP, poi `AXIS_ENABLE` | rampa a zero, nessun ritorno indietro | |
+| B16 | `AXIS_STOP` durante un moto CSP, poi `AXIS_ENABLE` | rampa a zero, nessun ritorno indietro. Ripeti con `AXIS_NULL` al posto di `AXIS_STOP`: stessa rampa | |
 | B17 | CSP, `AXIS_STOP`, poi `AXIS_MOVE_ABS` | cambio modo ad asse fermo, nessuno scatto | |
 | B18 | Touch probe: fronte di salita e di discesa a velocità V | posizioni catturate ripetibili, `Info.xTouchProbeDoneR` / `DoneF` | |
 | B19 | Touch probe armato senza fronte | dopo 5 s `Info.xTouchProbeError`; il moto non si ferma | |
@@ -109,7 +109,7 @@ A velocità V, corsa libera nei due versi.
 
 | # | Azione | Esito atteso | Esito |
 |---|---|---|---|
-| C1 | `Ctrl.xEmergencyStop := FALSE` durante un jog. **Scrivi `AXIS_NULL` prima di rimetterlo a TRUE** | arresto con la rampa di quick stop del drive; nessun movimento al rilascio | |
+| C1 | `Ctrl.xEmergencyStop := FALSE` durante un jog, poi TRUE **con il jog ancora scritto**. Tieni la mano sullo STO | arresto con la rampa di quick stop del drive; al rilascio si riabilita ma **non** si muove finché `eCmd` non cambia | |
 | C2 | Riduci la finestra di inseguimento (0x6065) fino all'errore, in PP | errore, asse fermo, `State.xError` resta fino ad `AXIS_RESET` | |
 | C3 | Con l'errore attivo, un comando di moto | nessun movimento | |
 | C4 | `AXIS_RESET`, `AXIS_ENABLE`, `AXIS_MOVE_ABS` | l'asse torna a funzionare | |
@@ -122,12 +122,10 @@ A velocità V, corsa libera nei due versi.
 - **La libreria non vede la caduta della rete.** Senza comunicazione gli ingressi possono restare all'ultimo valore, e
   `State` sembrare buono. L'applicazione deve controllare lo stato dello slave (in TwinCAT `WcState` e `State`) e scrivere
   `AXIS_DISABLE` quando non è valido.
-- **Il rilascio di `xEmergencyStop` riabilita il drive**, e un comando di moto rimasto in `eCmd` riparte. L'applicazione
-  deve togliere il comando prima del rilascio.
-- **Riabilitazione dopo il quick stop**: se il drive in Switch On Disabled tiene a 1 il bit 5 della StatusWord (CiA402 lo
-  permette), la libreria non lo riabilita. Dai `AXIS_DISABLE`, poi `AXIS_ENABLE`.
-- **Uscire dal CSP in moto**: `AXIS_NULL` blocca `Target_Position` di colpo; un comando di un altro modo toglie Enable
-  Operation ad asse in moto. Passa sempre da `AXIS_STOP`.
+- **Il rilascio di `xEmergencyStop` riabilita il drive**, con coppia ma senza moto: un comando di moto rimasto in `eCmd`
+  viene ignorato finché `eCmd` non cambia. Se neanche la coppia deve tornare da sola, scrivi `AXIS_DISABLE` prima del
+  rilascio.
+- **Passare dal CSP a un altro modo ad asse in moto** toglie Enable Operation mentre l'asse si muove. Passa da `AXIS_STOP`.
 - **`AXIS_DISABLE` in moto** toglie l'abilitazione: come si ferma l'asse dipende dal drive (0x605B, 0x605C).
 
 ## 8. Riportare l'esito

@@ -15,7 +15,7 @@ Convention: **Ctrl** and **Data** are **written by you** (app -> layer); **State
 | Variable | Type | Default | Meaning |
 |---|---|---|---|
 | `eCmd` | `E_AXIS_CTRL` | AXIS_NULL | **the command** (see eCmd table below) |
-| `xEmergencyStop` | BOOL | TRUE | **TRUE = run**, FALSE = quick-stop (CiA402 bit 2). Keep it TRUE |
+| `xEmergencyStop` | BOOL | TRUE | **TRUE = run**, FALSE = quick-stop (CiA402 bit 2). Keep it TRUE. After the release the axis waits for `eCmd` to change |
 | `xSimulation` | BOOL | FALSE | mirror Target -> Actual (test without a drive) |
 | `Scale` | LREAL | 4096.0 | counts per user unit (**> 0**) |
 | `CycleTime` | LREAL | 0.001 | task period [s] — must match (OTG/CSP) |

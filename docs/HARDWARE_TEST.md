@@ -73,7 +73,7 @@ Look up the units of these objects in the drive manual. Not every vendor uses co
 | A2 | Set `Data` for a travel S at velocity V, without the command | no motion; the numbers worked out in P6 are small compared with the limits of P2 | |
 | A3 | `AXIS_DISABLE` with the axis at rest | `eState` 206, torque removed | |
 | A4 | `AXIS_ENABLE`, then `Ctrl.xEmergencyStop := FALSE` with the axis at rest | `Info.xEnabled` FALSE. Write down the StatusWord and **bit 5** while bit 6 is 1 | |
-| A5 | `Ctrl.xEmergencyStop := TRUE` | the drive enables again by itself and stays still. If not: `AXIS_DISABLE`, `AXIS_ENABLE`, and write it down | |
+| A5 | `Ctrl.xEmergencyStop := TRUE` | the drive enables again by itself and stays still | |
 | A6 | Axis enabled and at rest: open the STO | torque removed; if the drive goes into fault, `State.xError` TRUE and `DiagCode` 10 or 11 | |
 | A7 | Close the STO, `AXIS_RESET` | after about 500 ms the fault is gone, drive **still disabled** if it was in fault | |
 | A8 | `AXIS_ENABLE` | `eState` 306, no jerk | |
@@ -97,7 +97,7 @@ Look up the units of these objects in the drive manual. Not every vendor uses co
 | B13 | **Jog away from the position where the axis was enabled, `AXIS_STOP`, then `AXIS_MOVE_CSP`** to a near target | starts from the actual position, **no jump** | |
 | B14 | `AXIS_MOVE_CSP` to S, new target during the move | continuous motion, no overshoot, `Info.xInPosition` only on the target | |
 | B15 | Lower `lrVelocity` during a CSP move | ramps to the new limit | |
-| B16 | `AXIS_STOP` during a CSP move, then `AXIS_ENABLE` | ramps to zero, does not move back | |
+| B16 | `AXIS_STOP` during a CSP move, then `AXIS_ENABLE` | ramps to zero, does not move back. Repeat with `AXIS_NULL` instead of `AXIS_STOP`: same ramp | |
 | B17 | CSP, `AXIS_STOP`, then `AXIS_MOVE_ABS` | mode change at rest, no jump | |
 | B18 | Touch probe: rising and falling edge at velocity V | repeatable captured positions, `Info.xTouchProbeDoneR` / `DoneF` | |
 | B19 | Touch probe armed with no edge | `Info.xTouchProbeError` after 5 s; the motion does not stop | |
@@ -108,7 +108,7 @@ At velocity V, with free travel in both directions.
 
 | # | Action | Expected | Result |
 |---|---|---|---|
-| C1 | `Ctrl.xEmergencyStop := FALSE` during a jog. **Write `AXIS_NULL` before setting it back to TRUE** | stops with the quick stop ramp of the drive; no motion on release | |
+| C1 | `Ctrl.xEmergencyStop := FALSE` during a jog, then TRUE **with the jog still written**. Keep a hand on the STO | stops with the quick stop ramp of the drive; on release it enables again but does **not** move until `eCmd` changes | |
 | C2 | Reduce the following error window (0x6065) until the error trips, in PP | error, axis at rest, `State.xError` stays until `AXIS_RESET` | |
 | C3 | A motion command while the error is active | no motion | |
 | C4 | `AXIS_RESET`, `AXIS_ENABLE`, `AXIS_MOVE_ABS` | the axis works again | |
@@ -121,12 +121,9 @@ At velocity V, with free travel in both directions.
 - **The library does not see a lost network.** Without communication the inputs can keep their last value, and `State` can
   look healthy. The application must check the slave state (`WcState` and `State` in TwinCAT) and write `AXIS_DISABLE` when
   it is not valid.
-- **Releasing `xEmergencyStop` enables the drive again**, and a motion command left in `eCmd` starts again. The
-  application must remove the command before the release.
-- **Enabling after a quick stop**: if the drive keeps StatusWord bit 5 at 1 in Switch On Disabled (CiA402 allows it), the
-  library does not enable it again. Send `AXIS_DISABLE`, then `AXIS_ENABLE`.
-- **Leaving CSP while moving**: `AXIS_NULL` freezes `Target_Position` at once; a command of another mode drops Enable
-  Operation with the axis moving. Always go through `AXIS_STOP`.
+- **Releasing `xEmergencyStop` enables the drive again**, with torque but no motion: a motion command left in `eCmd` is
+  ignored until `eCmd` changes. If torque must not come back by itself either, write `AXIS_DISABLE` before the release.
+- **Changing from CSP to another mode while moving** drops Enable Operation with the axis moving. Go through `AXIS_STOP`.
 - **`AXIS_DISABLE` while moving** removes the enable: how the axis stops depends on the drive (0x605B, 0x605C).
 
 ## 8. Reporting the result

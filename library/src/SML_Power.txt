@@ -132,14 +132,15 @@ CASE iState OF
         ELSIF Axis.StatusWord.3 THEN
             // Drive fault while running
             iState := 999;
-        ELSIF NOT Axis.StatusWord.5 AND xEmergencyStop THEN
+        ELSIF (NOT Axis.StatusWord.5 OR Axis.StatusWord.6) AND xEmergencyStop THEN
             // M3: QuickStopActive (StatusWord bit 5 = 0) but E-stop has been
             // released (xEmergencyStop = TRUE). Depending on quick-stop option
             // code 0x605A the drive may stay in QuickStopActive and NOT auto-
             // recover. Re-run the enable sequence from Switch-On to bring the
             // drive back to OperationEnabled. xDone drops until re-confirmed.
             // Options 0..4 leave the drive in Switch On Disabled (bit 6), where
-            // CiA402 accepts only Shutdown (0110): restart from there.
+            // CiA402 accepts only Shutdown (0110): restart from there. Bit 6 is
+            // checked by itself: in that state bit 5 may be 0 or 1.
             // Options 5..8 keep it in QuickStopActive: 1111 resumes it.
             xDone := FALSE;
             IF Axis.StatusWord.6 THEN

@@ -1,7 +1,7 @@
 (* ============================================================
    PRG_Check_Csp - regression checks: CSP + OTG, stop from CSP
 
-   Seven independent axes in parallel (Scale 10000 counts/unit, so the
+   Ten independent axes in parallel (Scale 10000 counts/unit, so the
    integer positions resolve 0.0001 units). Velocity and acceleration
    are measured on the actual position the emulated drive reports:
    velocity per cycle, acceleration over a 10-cycle window.
@@ -20,31 +20,33 @@
         the move                                 chkCspVelDownReach
      7  jog, STOP, then CSP to 60               chkJogToCspNoJump (no jump to the target
                                                  left from the enable), chkJogToCsp
+  8-10 CSP to 100 (v 50), then NULL / ENABLE /   chkCspRelease (ramp to rest, no step),
+        RESET during the move                    chkCspReleaseAgain (CSP to 100 again)
 
    Development test bench, not part of the library.
    ============================================================ *)
 
 PROGRAM PRG_Check_Csp
 VAR
-    Axis  : ARRAY[1..7] OF OpenSML_Axis;
-    Ctrl  : ARRAY[1..7] OF ST_AXIS_CTRL;
-    Data  : ARRAY[1..7] OF ST_MOVE_DATA;
-    State : ARRAY[1..7] OF ST_AXIS_STATE;
-    Info  : ARRAY[1..7] OF ST_AXIS_INFO;
-    Ax    : ARRAY[1..7] OF FB_AxisCtrl;
-    Emu   : ARRAY[1..7] OF FB_CiA402_Emu;
+    Axis  : ARRAY[1..10] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..10] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..10] OF ST_MOVE_DATA;
+    State : ARRAY[1..10] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..10] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..10] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..10] OF FB_CiA402_Emu;
     i     : INT;
     k     : INT;
     n     : UDINT;
 
     // -- measurement on the actual position (axes 1..3) ------
-    lrPosOld : ARRAY[1..7] OF LREAL;
-    lrVel    : ARRAY[1..7] OF LREAL;              // [units/s] last cycle
-    aVelHist : ARRAY[1..7, 0..9] OF LREAL;        // last 10 velocities
+    lrPosOld : ARRAY[1..10] OF LREAL;
+    lrVel    : ARRAY[1..10] OF LREAL;              // [units/s] last cycle
+    aVelHist : ARRAY[1..10, 0..9] OF LREAL;        // last 10 velocities
     lrAcc    : LREAL;
-    maxPos   : ARRAY[1..7] OF LREAL;
-    maxVel   : ARRAY[1..7] OF LREAL;
-    maxAcc   : ARRAY[1..7] OF LREAL;
+    maxPos   : ARRAY[1..10] OF LREAL;
+    maxVel   : ARRAY[1..10] OF LREAL;
+    maxAcc   : ARRAY[1..10] OF LREAL;
     maxStep3 : LREAL;                             // axis 3: largest step around CSP -> PP
     maxStep7 : LREAL;                             // axis 7: largest step after jog -> CSP
     xStopDoneSeen4 : BOOL;
@@ -67,12 +69,15 @@ VAR
     chkCspVelDownReach   : BOOL;
     chkJogToCspNoJump    : BOOL;
     chkJogToCsp          : BOOL;
+    chkCspRelease        : BOOL := TRUE;
+    chkCspReleaseAgain   : BOOL := TRUE;
+    aRel : ARRAY[8..10] OF E_AXIS_CTRL := [AXIS_NULL, AXIS_ENABLE, AXIS_RESET];
 
     xTestDone : BOOL;
 END_VAR
 
 IF n = 0 THEN
-    FOR i := 1 TO 7 DO
+    FOR i := 1 TO 10 DO
         Ctrl[i].xSimulation    := FALSE;
         Ctrl[i].Scale          := 10000.0;
         Ctrl[i].CycleTime      := 0.001;
@@ -89,7 +94,7 @@ IF n = 0 THEN
 END_IF
 IF NOT xTestDone THEN n := n + 1; END_IF
 IF n = 1 THEN
-    FOR i := 1 TO 7 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
+    FOR i := 1 TO 10 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
 END_IF
 
 // -- 1: reach a target -----------------------------------------
@@ -157,17 +162,40 @@ IF n = 2400 THEN
     chkJogToCsp       := State[7].xDone AND (ABS(Info[7].lrActualPosition - 60.0) <= Ctrl[7].PositionWindow);
 END_IF
 
+// -- 8..10: CSP command released during the move ----------------
+FOR i := 8 TO 10 DO
+    IF n = 200 THEN
+        Data[i].lrTargetPosition := 100.0; Data[i].lrVelocity := 50.0;
+        Ctrl[i].eCmd := AXIS_MOVE_CSP;
+    END_IF
+    IF n = 600 THEN
+        Ctrl[i].eCmd := aRel[i];
+        Data[i].lrVelocity := -20.0;   // already the data of a later command
+    END_IF
+    IF n = 1200 THEN
+        IF (maxAcc[i] > 1000.0 * 1.1) OR (Emu[i].lrVelocity <> 0.0) OR NOT Info[i].xEnabled
+           OR State[i].xError OR (Info[i].lrActualPosition > 30.0) THEN
+            chkCspRelease := FALSE;
+        END_IF
+        Data[i].lrVelocity := 100.0;
+        Ctrl[i].eCmd := AXIS_MOVE_CSP;
+    END_IF
+    IF n = 2450 THEN
+        IF NOT State[i].xDone OR (maxAcc[i] > 1000.0 * 1.1) THEN chkCspReleaseAgain := FALSE; END_IF
+    END_IF
+END_FOR
+
 IF n >= 2500 THEN xTestDone := TRUE; END_IF
 
 // -- axes and drives -------------------------------------------
-FOR i := 1 TO 7 DO
+FOR i := 1 TO 10 DO
     Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
     Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
 END_FOR
 
 // -- measurement -------------------------------------------------
 k := TO_INT(n MOD 10);
-FOR i := 1 TO 7 DO
+FOR i := 1 TO 10 DO
     IF n > 1 THEN
         lrVel[i] := (Info[i].lrActualPosition - lrPosOld[i]) / Ctrl[i].CycleTime;
         IF n > 12 THEN

@@ -78,7 +78,7 @@ Set `Ctrl.eCmd` to the value you want. The "DONE when" column tells you when
 
 | eCmd | What it does | Data used | DONE when | Notes |
 |---|---|---|---|---|
-| `AXIS_NULL` | no command; holds the state | — | — | the axis stays as it is (idle or in error) |
+| `AXIS_NULL` | no command; holds the state | — | — | the axis stays as it is (idle or in error); from a moving CSP it ramps to rest |
 | `AXIS_ENABLE` | enable the drive (Power on) | — | `Info.xEnabled` | equivalent to MC_Power |
 | `AXIS_DISABLE` | disable the drive | — | drive not enabled | CiA402 Shutdown |
 | `AXIS_RESET` | fault reset (drive + FB) | — | fault cleared | equivalent to MC_Reset; does not enable: after a drive/power error the drive stays disabled until `AXIS_ENABLE` |
@@ -95,6 +95,9 @@ Set `Ctrl.eCmd` to the value you want. The "DONE when" column tells you when
 - To **enable**, any command other than `AXIS_NULL`/`AXIS_DISABLE` is enough (enable is implicit).
   Recommended: an explicit `AXIS_ENABLE` before moving.
 - **`AXIS_DISABLE`** removes the enable. **`AXIS_NULL`** keeps it.
+- **After a quick stop** (`xEmergencyStop` FALSE), or if the drive loses the enable by itself, the axis does not start again:
+  a motion command still in `eCmd` is ignored (`eCmdActive` = `AXIS_NULL`, `eState` 300 once enabled) until `eCmd` changes.
+  Go through `AXIS_NULL` and write the command again.
 - **Discrete move (PP)**: set `Data` **then** `eCmd`. For a **new** discrete target, re-trigger (go
   through `AXIS_NULL` and back to `AXIS_MOVE_ABS`, or issue another command). For **smooth/online**
   re-targeting use `AXIS_MOVE_CSP` (update `lrTargetPosition` while the axis follows).
