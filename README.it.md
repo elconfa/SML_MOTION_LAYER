@@ -106,9 +106,9 @@ END_IF
 Oppure lo stesso movimento tramite l'**interfaccia** `I_Axis`:
 
 ```pascal
-GVL_AXIS.ItfSmlAxis[1].Enable();
-GVL_AXIS.ItfSmlAxis[1].Home();
-GVL_AXIS.ItfSmlAxis[1].MoveAbsolute(lrPosition := 250.0, lrVelocity := 100.0);
+GVL_AXIS.Itf[1].Enable();
+GVL_AXIS.Itf[1].Home();
+GVL_AXIS.Itf[1].MoveAbsolute(lrPosition := 250.0, lrVelocity := 100.0);
 ```
 
 Velocità continua e movimento inseguitore jerk-limited (CSP + OTG):
@@ -117,7 +117,7 @@ Velocità continua e movimento inseguitore jerk-limited (CSP + OTG):
 GVL_AXIS.Data[1].lrVelocity := 80.0;                  // con segno
 GVL_AXIS.Ctrl[1].eCmd       := AXIS_MOVE_VELOCITY;
 
-GVL_AXIS.ItfSmlAxis[1].MoveFollow(...);               // CSP con generatore di traiettoria online
+GVL_AXIS.Itf[1].MoveFollow(...);               // CSP con generatore di traiettoria online
 ```
 
 Comandi (`eCmd`): `AXIS_ENABLE`, `AXIS_DISABLE`, `AXIS_RESET`, `AXIS_HOME`, `AXIS_MOVE_ABS`, `AXIS_MOVE_REL`,
@@ -137,7 +137,6 @@ Elenco completo variabili: [`docs/API_Reference.it.md`](docs/API_Reference.it.md
 | `application/src/` | `GVL_App` (`MAX_AXIS`), `GVL_AXIS`, `MAIN`, MAPPING, bridge I/O opzionale |
 | `application/examples/` | `FB_AxisCycleDemo`, `PLC_APP` (la macchina a 2 assi) |
 | `application/tests/` | banchi di simulazione (emulatore CiA402) |
-| `legacy/` | facce superate, conservate per tracciabilità |
 | `docs/` | [riferimento API](docs/API_Reference.it.md), manuale, guida collegamento I/O, checklist, nota di design |
 | `binaries/` | progetti compilati CoDeSys (`codesys/`) e TwinCAT (`twincat/`) (Git LFS) |
 

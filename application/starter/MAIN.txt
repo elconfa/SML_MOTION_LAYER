@@ -27,7 +27,7 @@ VAR
 END_VAR
 
 FOR nAxis := 1 TO GVL_App.MAX_AXIS DO
-    GVL_AXIS.ItfSmlAxis[nAxis] := GVL_AXIS.Control[nAxis];   // optional: interface access
+    GVL_AXIS.Itf[nAxis] := GVL_AXIS.Control[nAxis];   // optional: interface access
 
     GVL_AXIS.Control[nAxis](
         Axis  := GVL_AXIS.Axis[nAxis],

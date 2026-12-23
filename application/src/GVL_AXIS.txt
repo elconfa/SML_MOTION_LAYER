@@ -8,11 +8,11 @@
      - wiring is via VAR_IN_OUT (no pointer array):
        MAIN passes Axis/Ctrl/Data/State/Info[nAxis] in the call.
 
-   Axis[]  : drive PDO images; link to the I/O with SML_TC3Link.
+   Axis[]  : drive PDO images; link to the I/O directly or with FB_IoLink_In, FB_IoLink_Out.
    Ctrl[]/Data[]  : command + setpoint  (app -> layer)
    State[]/Info[] : result + actual values (layer -> app)
    Control[]      : per-axis control FB
-   ItfSmlAxis[]   : interface access for high-level coordinators
+   Itf[]          : interface access for high-level coordinators
    ============================================================ *)
 
 {attribute 'qualified_only'}
@@ -24,5 +24,5 @@ VAR_GLOBAL
     Info       : ARRAY[1..GVL_App.MAX_AXIS] OF ST_AXIS_INFO;    // actual values
 
     Control    : ARRAY[1..GVL_App.MAX_AXIS] OF FB_AxisCtrl;  // per-axis control FB
-    ItfSmlAxis : ARRAY[1..GVL_App.MAX_AXIS] OF I_Axis;       // interface access (I_Axis)
+    Itf        : ARRAY[1..GVL_App.MAX_AXIS] OF I_Axis;       // interface access (I_Axis)
 END_VAR

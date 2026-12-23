@@ -8,7 +8,7 @@ poi referenzialo da ogni applicazione PLC.
 
 La libreria è **autosufficiente**: ogni oggetto qui dipende solo da altri oggetti di questa cartella più
 la libreria IEC **Standard** (`TON`, e gli operatori `ABS/MIN/MAX/SQRT/SIZEOF/…`). Verificato: nessun
-oggetto referenzia in codice `MAX_AXIS`, i GVL di istanza, o file legacy/applicativi.
+oggetto referenzia in codice `MAX_AXIS`, i GVL di istanza, o file applicativi.
 
 ---
 
@@ -124,7 +124,7 @@ non esistono come **oggetti figli**:
    [`../application/README.md`](../application/README.md) e
    [`../docs/IMPORT_CHECKLIST.it.md`](../docs/IMPORT_CHECKLIST.it.md)):
    `GVL_App` (`MAX_AXIS`), `GVL_AXIS` (gli array `[1..MAX_AXIS]` + `Control : SML.FB_AxisCtrl` +
-   `ItfSmlAxis : SML.I_Axis`), e `MAIN`. Opzionalmente i GVL immagine `GVL_IO` (bridge I/O) e
+   `Itf : SML.I_Axis`), e `MAIN`. Opzionalmente i GVL immagine `GVL_IO` (bridge I/O) e
    `GVL_AXIS_MAP` (MAPPING bus): gli FB di copia `SML.FB_IoLink_In/_Out` e `SML.FB_Mapping_In/_Out` sono
    nella libreria — basta **istanziarli in `MAIN`** e passare gli array GVL + il flag di abilitazione.
 

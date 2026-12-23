@@ -91,7 +91,7 @@ END_CASE
 
 // -- axis execution (identical to MAIN) -----------------------
 FOR nAxis := 1 TO GVL_App.MAX_AXIS DO
-    GVL_AXIS.ItfSmlAxis[nAxis] := GVL_AXIS.Control[nAxis];
+    GVL_AXIS.Itf[nAxis] := GVL_AXIS.Control[nAxis];
     GVL_AXIS.Control[nAxis](
         Axis  := GVL_AXIS.Axis[nAxis],
         Ctrl  := GVL_AXIS.Ctrl[nAxis],

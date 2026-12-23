@@ -3,7 +3,7 @@
    SML v4 - Merged from OpenSML + Confa variants
 
    SOFTWARE STRUCT - no AT %Q*/%I* mapping.
-   Use SML_TC3Link to bridge this struct to the TwinCAT I/O tree.
+   Link it to the I/O directly, or with FB_IoLink_In / FB_IoLink_Out.
    This keeps the library portable across runtimes and testable
    in simulation without hardware.
 

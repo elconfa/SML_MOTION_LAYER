@@ -19,9 +19,9 @@
    DRIVE-SPECIFIC NOTES:
    - Status_Homed reads Digital_Inputs bit 0 (0x60FD).
      Requires the drive configured to set DI0 when homing completes.
-     If unsupported, use HomeDone from FB_SML instead.
+     If unsupported, use Info.xHomed from FB_AxisCtrl instead.
    - diStandstillVelocity is in drive velocity units (FB_AxisCtrl
-     passes Ctrl.StandstillVelocity * Ctrl.Scale).
+     passes Ctrl.StandstillVelocity times the velocity scale).
    ============================================================ *)
 
 FUNCTION_BLOCK SML_Status

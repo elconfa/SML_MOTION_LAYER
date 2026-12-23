@@ -25,8 +25,7 @@ Two hookup strategies:
 - **(A) Direct link** — each PDO object is bound to a struct member. No extra code. Idiomatic on
   **CoDeSys**.
 - **(B) Bridge** — the PDOs are mapped onto two `AT %Q*`/`AT %I*` images
-  (`ST_DriveOut`/`ST_DriveIn`) and an FB copies image↔struct every cycle. Idiomatic on **TwinCAT**
-  (this is what `SML_TC3Link` used to do).
+  (`ST_DriveOut`/`ST_DriveIn`) and an FB copies image↔struct every cycle. Idiomatic on **TwinCAT**.
 
 Step common to both: in the drive, make sure the objects are in the **PDO assignment**
 (RxPDO 0x160x, TxPDO 0x1A0x). If an object isn't in the PDO, it won't appear for linking.
@@ -87,7 +86,7 @@ If you prefer a single mapping point on CoDeSys too, use the two DUTs `ST_DriveO
 
 ## 4. TwinCAT — bridge with `AT %I*/%Q*` image (idiomatic)
 
-TwinCAT doesn't like linking a mixed-direction struct. The clean approach (that of `SML_TC3Link`):
+TwinCAT doesn't like linking a mixed-direction struct. The clean approach:
 **two separate images** + cyclic copy.
 
 1. The two halves are already in `GVL_IO` as **plain arrays** (DUTs `ST_DriveOut`/`ST_DriveIn`, same

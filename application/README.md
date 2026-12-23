@@ -19,7 +19,7 @@ Tre oggetti pronti da incollare in un progetto nuovo che **referenzia la libreri
 | File | Ruolo |
 |---|---|
 | `GVL_App` | **configurazione macchina**: `MAX_AXIS` (cambia solo qui per scalare) |
-| `GVL_AXIS` | array `[1..MAX_AXIS]` di Axis/Ctrl/Data/State/Info + `Control` (FB) + `ItfSmlAxis` |
+| `GVL_AXIS` | array `[1..MAX_AXIS]` di Axis/Ctrl/Data/State/Info + `Control` (FB) + `Itf` |
 | `MAIN` | esegue tutti gli assi ogni ciclo; **istanzia** gli FB bridge di libreria (I/O + MAPPING) |
 | `GVL_IO` | immagini `DriveIn/DriveOut` per il bridge I/O (opzionale; gli FB `SML.FB_IoLink_In/_Out` sono in libreria) |
 | `GVL_AXIS_MAP` | array UNION lato bus per esporre Ctrl/State su bus/ADS (opzionale; gli FB `SML.FB_Mapping_In/_Out` sono in libreria) |

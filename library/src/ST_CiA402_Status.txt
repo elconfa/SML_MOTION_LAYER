@@ -4,8 +4,6 @@
 
    Mirrors the outputs of the SML_Status decoder, made available in
    the data contract as a sub-struct of ST_AXIS_INFO (Info.Status).
-   Brings into FB_AxisCtrl the granular status bits that used to be
-   exposed only by FB_SML.
    ============================================================ *)
 
 TYPE ST_CiA402_Status :

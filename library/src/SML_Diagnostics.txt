@@ -28,7 +28,7 @@
        otherwise OK
 
    INTEGRATION
-   Call once per cycle. Wire the per-FB xError outputs from FB_SML
+   Call once per cycle. Wire the per-FB xError outputs from FB_AxisCtrl
    (or your own application) into the xXxxError inputs. Axis gives the
    drive-level bits directly. Reset the latch with a pulse on xReset.
 
@@ -45,7 +45,7 @@ VAR_INPUT
     xReset           : BOOL;   // Pulse: clear the latched first-fault (and acknowledge)
     xResetCount      : BOOL;   // Pulse: clear the cumulative FaultCount
 
-    // -- Aggregated per-FB error flags (wire from FB_SML / application) --
+    // -- Aggregated per-FB error flags (wire from FB_AxisCtrl / application) --
     xPowerError      : BOOL;
     xHomeError       : BOOL;
     xMoveError       : BOOL;   // ProfilePosition (MoveAbs + MoveHome)

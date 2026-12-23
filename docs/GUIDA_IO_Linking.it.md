@@ -27,7 +27,7 @@ Due strategie di aggancio:
   codice extra. Idiomatico su **CoDeSys**.
 - **(B) Bridge** — i PDO sono mappati su due immagini `AT %Q*`/`AT %I*`
   (`ST_DriveOut`/`ST_DriveIn`) e un FB copia immagine↔struct ogni ciclo.
-  Idiomatico su **TwinCAT** (è ciò che faceva `SML_TC3Link`).
+  Idiomatico su **TwinCAT**.
 
 Passo comune a entrambe: nel drive, assicurarsi che gli oggetti siano
 nell'**assegnazione PDO** (RxPDO 0x160x, TxPDO 0x1A0x). Se un oggetto non è nel
@@ -91,8 +91,8 @@ scheda I/O e usi lo stesso codice bridge del §5.
 
 ## 4. TwinCAT — bridge con immagine `AT %I*/%Q*` (idiomatico)
 
-TwinCAT non ama linkare una struct a direzione mista. Approccio pulito
-(quello di `SML_TC3Link`): **due immagini separate** + copia ciclica.
+TwinCAT non ama linkare una struct a direzione mista. Approccio pulito:
+**due immagini separate** + copia ciclica.
 
 1. Le due metà sono già in `GVL_IO` come **array semplici** (DUT `ST_DriveOut`/
    `ST_DriveIn`, stesso ordine/tipi della struct):

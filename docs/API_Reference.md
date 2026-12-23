@@ -207,7 +207,7 @@ END_IF
 - **Namespace:** with the library published as `SML`, prefix *types* and *enum values*
   (`SML.AXIS_MOVE_ABS`, `SML.PROGRESS_DONE`); struct **fields** are your own variables and are not
   prefixed (`GVL_AXIS.Ctrl[n].eCmd`).
-- **Interface alternative** (`GVL_AXIS.ItfSmlAxis[n]`), instead of writing `eCmd`: methods
+- **Interface alternative** (`GVL_AXIS.Itf[n]`), instead of writing `eCmd`: methods
   `Enable()`, `Disable()`, `Reset()`, `Home()`, `MoveAbsolute(lrPosition, lrVelocity)`,
   `MoveRelative(lrDistance, lrVelocity)`, `MoveVelocity(lrVelocity)`,
   `Jog(xForward, xReverse, lrVelocity)`, `MoveFollow(lrPosition, lrVelocity)`, `Stop()`; plus read-only

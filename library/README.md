@@ -8,7 +8,7 @@ from each PLC application.
 
 The library is **self-contained**: every object here depends only on other objects in this folder plus
 the **Standard** IEC library (`TON`, and the operators `TON/ABS/MIN/MAX/SQRT/SIZEOF/…`). Verified: no
-object references `MAX_AXIS`, the instance GVLs, or any legacy/application file in code.
+object references `MAX_AXIS`, the instance GVLs, or any application file in code.
 
 ---
 
@@ -121,7 +121,7 @@ exist as **child objects**:
    [`../application/README.md`](../application/README.md) and
    [`../docs/IMPORT_CHECKLIST.md`](../docs/IMPORT_CHECKLIST.md)):
    `GVL_App` (`MAX_AXIS`), `GVL_AXIS` (the `[1..MAX_AXIS]` arrays + `Control : SML.FB_AxisCtrl` +
-   `ItfSmlAxis : SML.I_Axis`), and `MAIN`. Optionally the image GVLs `GVL_IO` (I/O bridge) and
+   `Itf : SML.I_Axis`), and `MAIN`. Optionally the image GVLs `GVL_IO` (I/O bridge) and
    `GVL_AXIS_MAP` (bus MAPPING): the copy FBs `SML.FB_IoLink_In/_Out` and `SML.FB_Mapping_In/_Out` are in
    the library — you just **instantiate them in `MAIN`** and pass the GVL arrays + the enable flag.
 

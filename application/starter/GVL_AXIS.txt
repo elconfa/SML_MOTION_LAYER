@@ -19,5 +19,5 @@ VAR_GLOBAL
     Info       : ARRAY[1..GVL_App.MAX_AXIS] OF SML.ST_AXIS_INFO;   // actuals   (you read)
 
     Control    : ARRAY[1..GVL_App.MAX_AXIS] OF SML.FB_AxisCtrl;    // per-axis control FB
-    ItfSmlAxis : ARRAY[1..GVL_App.MAX_AXIS] OF SML.I_Axis;         // interface access (optional)
+    Itf        : ARRAY[1..GVL_App.MAX_AXIS] OF SML.I_Axis;         // interface access (optional)
 END_VAR

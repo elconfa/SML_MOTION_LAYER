@@ -108,6 +108,9 @@ partially mitigates); strong coupling to GVL placement; steep learning curve.
 
 ## 4. Applying it to SML (CoDeSys / CiA402) — mapping
 
+> This section describes SML **before** the Motion Layer was adopted. `FB_SML`, `OpenSML_Control`,
+> `SML_SyncPosition/Velocity` and `SML_TC3Link` are no longer in the repository (they remain in tag `v0.9.0`).
+
 SML **already has** the execution level: its FBs (`SML_Power`, `SML_Home`, `SML_ProfilePosition`,
 `SML_ProfileVelocity(_Jog)`, `SML_SyncPosition/Velocity`, `SML_Stop`, `SML_TouchProbe`) are the
 equivalent of the `MC_*` wrappers. `SML_TC3Link` is already an embryo of the MAPPING (struct ↔ PDO

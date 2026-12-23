@@ -5,6 +5,33 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 
 ## [Unreleased]
 
+### Migrating from 0.9
+**Rename or change in your code**
+- `GVL_AXIS.ItfSmlAxis[n]` is now `GVL_AXIS.Itf[n]` (application template: search and replace).
+- `legacy/` is gone: `FB_SML`, `SML_AxisController`, `OpenSML_Control`, `SML_SyncPosition`, `SML_SyncVelocity` and
+  `SML_TC3Link` remain only in tag `v0.9.0`, without the fixes below. Use `FB_AxisCtrl`; for the TwinCAT I/O use
+  `FB_IoLink_In` / `FB_IoLink_Out`.
+- An FB of yours that implements `I_Axis` needs the new properties: `Velocity`, `ActiveCommand`, `Progress`,
+  `HasError`, `DiagCode`, `Homed`, `InPosition`.
+- `STANDSTILL_THRESHOLD` of `SML_Status` is now the input `diStandstillVelocity`.
+
+**Check your sequences**
+- After a motion error send `AXIS_RESET`: changing the command no longer clears it, and new motion waits for it.
+- `AXIS_RESET` does not enable the drive: after a drive or power error send `AXIS_ENABLE`.
+- DONE comes later than before in three cases: moves (after the drive acknowledge), `AXIS_STOP` in PP (after the stop
+  position is acknowledged), `AXIS_MOVE_CSP` (the drive itself in position, not only the trajectory).
+- `Info.xMoving` reads the actual velocity: map 0x606C in the PDO and set `Ctrl.StandstillVelocity` just above the
+  velocity noise of the drive at standstill.
+- `AXIS_MOVE_REL` after a stop starts from the stop position, and the interrupted PP move no longer resumes.
+- A negative `Ctrl.Scale` is an error: invert the axis with the drive polarity (0x607E).
+
+**Only if you use the MAPPING layer (bus)**
+- The `Ctrl` block of each axis is 128 bytes instead of 64 (`MAP_SIZE_CTRL`): from the second axis on its address
+  changes, and so do the blocks that follow the `Ctrl` array. Update the process image of the bus master.
+- `ST_AXIS_CTRL` has three new fields at the end: the offsets inside the block do not change. The master now
+  writes them too: `VelocityScale` and `AccelerationScale` can stay 0, `StandstillVelocity` must be set (a block
+  filled with zeros overwrites its 0.01 default).
+
 ### Fixed
 - `SML_Status`: the standstill threshold was declared with `CONST ... END_CONST`, which is not IEC 61131-3
   and broke the build on both CODESYS and TwinCAT. It is now a `VAR CONSTANT ... END_VAR` block, as in the
@@ -134,8 +161,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   executed until it is corrected. Before, positions were mirrored while velocities and accelerations, unsigned in
   the PDO, became meaningless. To invert an axis use the drive polarity (0x607E). The error clears by itself
   when the scales are valid; a motion command still present in `eCmd` is then executed.
-- `ST_AXIS_CTRL` grew to 64 bytes (`MAP_SIZE_CTRL` is unchanged and now full). The new fields are at the end: the
-  bus offsets of the existing ones do not change.
+- `ST_AXIS_CTRL` has three new fields at the end: the offsets of the existing ones do not change.
+  `MAP_SIZE_CTRL` goes from 64 to 128 bytes, so that later fields will not move the bus blocks again.
 - `AXIS_STOP` from CSP decelerates along the OTG (CSP `lrAcceleration`, `lrJerk`) and keeps ControlWord bit 8
   (Halt) off; DONE comes when the ramp reaches velocity 0. In the other modes `AXIS_STOP` still uses the Halt
   bit and the drive's deceleration.
@@ -174,7 +201,13 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.
 
+### Removed
+- `legacy/` (superseded facades, not used by the library and not built): see tag `v0.9.0`.
+
 ### Changed
+- `FB_S7RTT_OTG`: the input `CycleTIme` is now spelled `CycleTime`. IEC names are not case-sensitive: existing calls
+  still compile.
+- `GVL_AXIS.ItfSmlAxis` renamed `GVL_AXIS.Itf` (application template and starter).
 - Test benches `PRG_LevelB_Test` and `PRG_MultiAxis_Test` advance one step every 300 cycles instead of every
   300 ms. The OTG integrates `Ctrl.CycleTime` per call, so a timer-based sequence failed whenever the
   simulation could not keep the task period in real time. The benches are now deterministic.

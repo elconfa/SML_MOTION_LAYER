@@ -42,12 +42,6 @@
    The last cycle snaps to the target (position, or velocity) when the
    remaining error is below what one jerk step can produce.
 
-   NAMING NOTE:
-   "CycleTIme" (capital I) is intentional - matches the typo present
-   in the original OpenSML calls throughout the library.  Do not rename.
-   All callers MUST use "CycleTIme :=" (v3 SyncPosition/SyncVelocity used the
-   wrong "CycleTime" and did not compile - fixed in v4).
-
    COMPATIBILITY:
    Based on the StruckigLight FB_S7RTT_OTG.  v4 adds the xInit seed input,
    so callers must assert xInit during the seed cycle (see INITIALIZATION).
@@ -58,7 +52,7 @@ VAR_INPUT
     ControlInterface : BOOL;    // FALSE = position interface, TRUE = velocity interface
     TargetPosition   : LREAL;   // Target position [user units] - used when ControlInterface=FALSE
     TargetVelocity   : LREAL;   // Target velocity [user units/s] - used when ControlInterface=TRUE
-    CycleTIme        : LREAL;   // PLC task cycle time [s] - MUST match actual task period
+    CycleTime        : LREAL;   // PLC task cycle time [s] - MUST match actual task period
     MaxVelocity      : LREAL;   // Velocity ceiling [user units/s] - must be > 0
     MaxAcceleration  : LREAL;   // Acceleration limit [user units/s^2] - must be > 0
     MaxJerk          : LREAL;   // Jerk limit [user units/s^3] - must be > 0
@@ -107,7 +101,7 @@ VAR
 END_VAR
 
 // -- Input validation ------------------------------------------------------
-IF CycleTIme <= 0.0 OR MaxVelocity <= 0.0 OR MaxAcceleration <= 0.0 THEN
+IF CycleTime <= 0.0 OR MaxVelocity <= 0.0 OR MaxAcceleration <= 0.0 THEN
     xError := TRUE;
     RETURN; // Outputs unchanged - caller must fix configuration
 END_IF
@@ -116,8 +110,8 @@ xError := FALSE;
 // If MaxJerk is zero or negative, disable jerk limiting by setting it very high
 // (jerk limit is effectively infinite - pure trapezoidal profile)
 _jerk := MaxJerk;
-IF _jerk <= 0.0 THEN _jerk := MaxAcceleration / CycleTIme; END_IF
-_jdt := _jerk * CycleTIme;
+IF _jerk <= 0.0 THEN _jerk := MaxAcceleration / CycleTime; END_IF
+_jdt := _jerk * CycleTime;
 
 // -- Explicit seed (v4) ----------------------------------------------------
 // Caller asserts xInit=TRUE in its mode-switch state and writes CurrentPosition.
@@ -154,13 +148,13 @@ IF NOT ControlInterface THEN
 
         // "go" step: jerk-limited ramp toward +MaxVelocity
         _dv := MaxVelocity - _u;
-        _k  := (SQRT(1.0 + 8.0 * ABS(_dv) / (_jdt * CycleTIme)) - 1.0) / 2.0;
+        _k  := (SQRT(1.0 + 8.0 * ABS(_dv) / (_jdt * CycleTime)) - 1.0) / 2.0;
         _at := _k * _jdt;
         IF _dv < 0.0 THEN _at := -_at; END_IF
         _at := LIMIT(-MaxAcceleration, _at, MaxAcceleration);
         _wg := _w + LIMIT(-_jdt, _at - _w, _jdt);
-        _ug := MIN(_vLim, _u + _wg * CycleTIme);
-        _xg := _x - _ug * CycleTIme;
+        _ug := MIN(_vLim, _u + _wg * CycleTime);
+        _xg := _x - _ug * CycleTime;
 
         // can the axis still stop before the target after the "go" step?
         _xGo := TRUE;
@@ -190,7 +184,7 @@ IF NOT ControlInterface THEN
             IF _q <= 0.0 THEN
                 // no forward velocity left to brake: ramp the velocity to zero
                 _dv := -_u;
-                _k  := (SQRT(1.0 + 8.0 * ABS(_dv) / (_jdt * CycleTIme)) - 1.0) / 2.0;
+                _k  := (SQRT(1.0 + 8.0 * ABS(_dv) / (_jdt * CycleTime)) - 1.0) / 2.0;
                 _at := _k * _jdt;
                 IF _dv < 0.0 THEN _at := -_at; END_IF
                 _at := LIMIT(-MaxAcceleration, _at, MaxAcceleration);
@@ -227,21 +221,21 @@ IF NOT ControlInterface THEN
                 IF _xBisect THEN _ap := _hi; ELSE _ap := _apMax; END_IF
                 // follow the braking profile: -_ap, then the ramp back to 0
                 _dv := MAX(_u, 0.0);
-                _k  := (SQRT(1.0 + 8.0 * _dv / (_jdt * CycleTIme)) - 1.0) / 2.0;
+                _k  := (SQRT(1.0 + 8.0 * _dv / (_jdt * CycleTime)) - 1.0) / 2.0;
                 _at := -MIN(_ap, _k * _jdt);
             END_IF
             _wn := _w + LIMIT(-_jdt, _at - _w, _jdt);
         END_IF
 
-        _un := LIMIT(-_vLim, _u + _wn * CycleTIme, _vLim);
-        IF (ABS(_x - _un * CycleTIme) <= _jdt * CycleTIme * CycleTIme)
-           AND (ABS(_un) <= _jdt * CycleTIme) AND (ABS(_w) <= _jdt) THEN
+        _un := LIMIT(-_vLim, _u + _wn * CycleTime, _vLim);
+        IF (ABS(_x - _un * CycleTime) <= _jdt * CycleTime * CycleTime)
+           AND (ABS(_un) <= _jdt * CycleTime) AND (ABS(_w) <= _jdt) THEN
             // last step: remaining error below one jerk step - snap to the target
             _pos := TargetPosition; _vel := 0.0; _acc := 0.0;
         ELSE
             _acc := _sg * _wn;
             _vel := _sg * _un;
-            _pos := _pos + _vel * CycleTIme;
+            _pos := _pos + _vel * CycleTime;
         END_IF
     END_IF
 
@@ -249,18 +243,18 @@ ELSE
 
     // -- VELOCITY INTERFACE: jerk-limited ramp to TargetVelocity ------------
     _dv := LIMIT(-MaxVelocity, TargetVelocity, MaxVelocity) - _vel;
-    _k  := (SQRT(1.0 + 8.0 * ABS(_dv) / (_jdt * CycleTIme)) - 1.0) / 2.0;
+    _k  := (SQRT(1.0 + 8.0 * ABS(_dv) / (_jdt * CycleTime)) - 1.0) / 2.0;
     _at := _k * _jdt;
     IF _dv < 0.0 THEN _at := -_at; END_IF
     _at  := LIMIT(-MaxAcceleration, _at, MaxAcceleration);
     _acc := _acc + LIMIT(-_jdt, _at - _acc, _jdt);
-    _un  := _vel + _acc * CycleTIme;
-    IF (ABS(_vel + _dv - _un) <= _jdt * CycleTIme) AND (ABS(_acc) <= _jdt) THEN
+    _un  := _vel + _acc * CycleTime;
+    IF (ABS(_vel + _dv - _un) <= _jdt * CycleTime) AND (ABS(_acc) <= _jdt) THEN
         _un := _vel + _dv; _acc := 0.0;   // last step: on the target velocity
     END_IF
     _vLim := MAX(MaxVelocity, ABS(_vel));   // a lowered MaxVelocity is reached with the ramp
     _vel := LIMIT(-_vLim, _un, _vLim);
-    _pos := _pos + _vel * CycleTIme;
+    _pos := _pos + _vel * CycleTime;
 
 END_IF
 

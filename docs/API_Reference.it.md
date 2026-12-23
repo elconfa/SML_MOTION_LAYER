@@ -208,7 +208,7 @@ END_IF
 - **Namespace:** con libreria pubblicata come `SML`, prefissa *tipi* ed *enum*
   (`SML.AXIS_MOVE_ABS`, `SML.PROGRESS_DONE`); i **campi** delle struct sono variabili tue e non si
   prefissano (`GVL_AXIS.Ctrl[n].eCmd`).
-- **Alternativa via interfaccia** (`GVL_AXIS.ItfSmlAxis[n]`), al posto di scrivere `eCmd`: metodi
+- **Alternativa via interfaccia** (`GVL_AXIS.Itf[n]`), al posto di scrivere `eCmd`: metodi
   `Enable()`, `Disable()`, `Reset()`, `Home()`, `MoveAbsolute(lrPosition, lrVelocity)`,
   `MoveRelative(lrDistance, lrVelocity)`, `MoveVelocity(lrVelocity)`,
   `Jog(xForward, xReverse, lrVelocity)`, `MoveFollow(lrPosition, lrVelocity)`, `Stop()`; piu' le

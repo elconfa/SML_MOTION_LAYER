@@ -111,6 +111,9 @@ al posizionamento delle GVL; curva d'ingresso ripida.
 
 ## 4. Applicazione a SML (CoDeSys / CiA402) — mappatura
 
+> Questa sezione descrive SML **prima** dell'adozione del Motion Layer. `FB_SML`, `OpenSML_Control`,
+> `SML_SyncPosition/Velocity` e `SML_TC3Link` non sono più nel repository (restano nel tag `v0.9.0`).
+
 SML **ha già** il livello di esecuzione: i suoi FB (`SML_Power`, `SML_Home`,
 `SML_ProfilePosition`, `SML_ProfileVelocity(_Jog)`, `SML_SyncPosition/Velocity`,
 `SML_Stop`, `SML_TouchProbe`) sono l'equivalente dei wrapper `MC_*`.

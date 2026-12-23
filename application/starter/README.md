@@ -6,7 +6,7 @@ project after referencing the library. Everything else (examples, tests, MAPPING
 | File | Type | Role |
 |---|---|---|
 | `GVL_App.txt` | GVL | machine config: `MAX_AXIS` (change to your axis count) |
-| `GVL_AXIS.txt` | GVL | the `[1..MAX_AXIS]` arrays + `Control : SML.FB_AxisCtrl` + `ItfSmlAxis` |
+| `GVL_AXIS.txt` | GVL | the `[1..MAX_AXIS]` arrays + `Control : SML.FB_AxisCtrl` + `Itf` |
 | `MAIN.txt` | PROGRAM | runs every axis each cycle |
 
 These are prefixed with `SML.` (library-consumer mode). If you import everything into a **single project

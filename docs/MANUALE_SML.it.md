@@ -35,7 +35,7 @@ Ogni asse è gestito da un'istanza di **`FB_AxisCtrl`**. Tu interagisci con
 
 Comandi in **due modi equivalenti**:
 1. **Struct**: `GVL_AXIS.Ctrl[1].eCmd := AXIS_MOVE_ABS;`
-2. **Metodi** (interfaccia `I_Axis`): `GVL_AXIS.ItfSmlAxis[1].MoveAbsolute(50.0, 100.0);`
+2. **Metodi** (interfaccia `I_Axis`): `GVL_AXIS.Itf[1].MoveAbsolute(50.0, 100.0);`
 
 Il comando **`eCmd` è "a livello"** (level): resta attivo finché non lo cambi.
 Un solo `eCmd` per asse → un solo movimento alla volta (niente conflitti).
@@ -156,7 +156,7 @@ prima che il FB abbia girato una volta; le property restituiscono i valori dell'
 
 ```pascal
 VAR ax : I_Axis; END_VAR
-ax := GVL_AXIS.ItfSmlAxis[1];
+ax := GVL_AXIS.Itf[1];
 
 ax.Enable();
 ax.Home();
@@ -407,7 +407,7 @@ metti `eCmd` ad `AXIS_ENABLE` prima di correggere la scala.
 |---|---|
 | `GVL_App` | configurazione applicazione: `MAX_AXIS` (numero assi) |
 | `GVL_SML_CONST` | costanti di libreria: `PROGRESS_SPAN`, `MAP_SIZE_*` |
-| `GVL_AXIS` | array `[1..MAX_AXIS]` di Axis/Ctrl/Data/State/Info + `Control` (FB) + `ItfSmlAxis` |
+| `GVL_AXIS` | array `[1..MAX_AXIS]` di Axis/Ctrl/Data/State/Info + `Control` (FB) + `Itf` |
 | `MAIN` | esegue tutti gli assi ogni ciclo; chiama I/O bridge e MAPPING |
 
 ### I/O verso il drive (vedi `GUIDA_IO_Linking.it.md`)

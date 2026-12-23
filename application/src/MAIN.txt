@@ -3,7 +3,7 @@
    SML v7 - Level B (new)
 
    Runs all axes 1..MAX_AXIS. For each axis:
-     - updates the interface reference (ItfSmlAxis[n] := Control[n])
+     - updates the interface reference (Itf[n] := Control[n])
        so high-level coordinators can maneuver the axis via
        I_Axis[n];
      - cyclically calls FB_AxisCtrl passing the data contract
@@ -55,7 +55,7 @@ mapIn(xEnable := GVL_AXIS_MAP.AXIS_MAP_ENABLE,
 FOR nAxis := 1 TO GVL_App.MAX_AXIS
 DO
     // interface access for high-level coordinators
-    GVL_AXIS.ItfSmlAxis[nAxis] := GVL_AXIS.Control[nAxis];
+    GVL_AXIS.Itf[nAxis] := GVL_AXIS.Control[nAxis];
 
     // cyclic execution of the axis (data contract by reference)
     GVL_AXIS.Control[nAxis](

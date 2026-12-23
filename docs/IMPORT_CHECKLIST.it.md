@@ -27,7 +27,7 @@ Puoi importare tutto in un **progetto unico** (l'ordine in §1 funziona così co
 bridge (`FB_IoLink_In/_Out`, `FB_Mapping_In/_Out`).
 
 **Progetto applicazione** (creato per macchina; NON nella libreria):
-`GVL_App` (`MAX_AXIS`), `GVL_AXIS` (array di istanze + `Control : FB_AxisCtrl` + `ItfSmlAxis`) e `MAIN`
+`GVL_App` (`MAX_AXIS`), `GVL_AXIS` (array di istanze + `Control : FB_AxisCtrl` + `Itf`) e `MAIN`
 (che istanzia gli FB bridge di libreria). Opzionalmente i GVL immagine `GVL_IO` (bridge I/O) e
 `GVL_AXIS_MAP` (MAPPING bus). Anche gli esempi (`PLC_APP`, `FB_AxisCycleDemo`) e i banchi di test
 (`PRG_*_Test`) stanno qui.
@@ -50,8 +50,6 @@ bridge (`FB_IoLink_In/_Out`, `FB_Mapping_In/_Out`).
       (flag runtime; il MAPPING si auto-bypassa → comportamento come v7).
       NB: niente pragma `{IF defined(...)}` nella dichiarazione (non portabile
       su CoDeSys).
-- [ ] Nota: `SML_TC3Link` e' **TwinCAT-specifico** (bridge all'I/O tree TwinCAT).
-      In simulazione non serve; su CoDeSys puro l'I/O si mappa diversamente.
 - [ ] Gli FB bridge (`FB_IoLink_*`, `FB_Mapping_*`) usano `ARRAY[*]` `VAR_IN_OUT` a lunghezza
       variabile — supportato su CoDeSys 3.5 e TwinCAT 3. Rilevante solo se usi il bridge I/O / MAPPING.
 
@@ -72,7 +70,7 @@ Creare gli oggetti in QUEST'ORDINE (Add Object → tipo indicato):
 - [ ] `E_AXIS_STATE`
 
 ### 1c. Struct (DUT → Structure)
-- [ ] `OpenSML_Axis`, `OpenSML_Control` (base, se non presenti)
+- [ ] `OpenSML_Axis`
 - [ ] `ST_CiA402_Status`  (usato da ST_AXIS_INFO)
 - [ ] `ST_AXIS_CTRL`
 - [ ] `ST_MOVE_DATA`
@@ -91,10 +89,6 @@ Set **minimo** richiesto da `FB_AxisCtrl` (v9 include Status + TouchProbe):
 - [ ] `SML_Power`, `SML_Reset`, `SML_Home`, `SML_ProfilePosition`,
       `SML_ProfileVelocity`, `SML_ProfileVelocity_Jog`, `SML_Stop`,
       `SML_Diagnostics`, `SML_Status`, `SML_TouchProbe`, `FB_S7RTT_OTG`
-Oggetti **legacy** (in `legacy/`, non istanziati — importare solo se ti servono
-esplicitamente, es. il bridge TwinCAT `SML_TC3Link`):
-- [ ] `SML_SyncPosition`, `SML_SyncVelocity`, `FB_SML`, `SML_AxisController`,
-      `SML_TC3Link`
 
 ### 1g. FB di controllo (POU → Function Block) — vedi §2
 - [ ] `FB_AxisCtrl` (`IMPLEMENTS I_Axis`) + i suoi METHOD/PROPERTY

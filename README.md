@@ -105,9 +105,9 @@ END_IF
 Or the exact same move through the **interface** `I_Axis`:
 
 ```pascal
-GVL_AXIS.ItfSmlAxis[1].Enable();
-GVL_AXIS.ItfSmlAxis[1].Home();
-GVL_AXIS.ItfSmlAxis[1].MoveAbsolute(lrPosition := 250.0, lrVelocity := 100.0);
+GVL_AXIS.Itf[1].Enable();
+GVL_AXIS.Itf[1].Home();
+GVL_AXIS.Itf[1].MoveAbsolute(lrPosition := 250.0, lrVelocity := 100.0);
 ```
 
 Continuous velocity, and a jerk-limited following move (CSP + OTG):
@@ -116,7 +116,7 @@ Continuous velocity, and a jerk-limited following move (CSP + OTG):
 GVL_AXIS.Data[1].lrVelocity := 80.0;                  // signed
 GVL_AXIS.Ctrl[1].eCmd       := AXIS_MOVE_VELOCITY;
 
-GVL_AXIS.ItfSmlAxis[1].MoveFollow(...);               // CSP with online trajectory generator
+GVL_AXIS.Itf[1].MoveFollow(...);               // CSP with online trajectory generator
 ```
 
 Commands (`eCmd`): `AXIS_ENABLE`, `AXIS_DISABLE`, `AXIS_RESET`, `AXIS_HOME`, `AXIS_MOVE_ABS`, `AXIS_MOVE_REL`,
@@ -136,7 +136,6 @@ Full variable list: [`docs/API_Reference.md`](docs/API_Reference.md). Command/us
 | `application/src/` | `GVL_App` (`MAX_AXIS`), `GVL_AXIS`, `MAIN`, MAPPING, optional I/O bridge |
 | `application/examples/` | `FB_AxisCycleDemo`, `PLC_APP` (the 2-axis machine) |
 | `application/tests/` | simulation benches (CiA402 emulator) |
-| `legacy/` | superseded facades, preserved for provenance |
 | `docs/` | [API reference](docs/API_Reference.md), manual, I/O linking guide, import checklist, design note |
 | `binaries/` | compiled CoDeSys (`codesys/`) and TwinCAT (`twincat/`) projects (Git LFS) |
 
