@@ -20,6 +20,7 @@ Convenzione: **Ctrl** e **Data** le **scrivi tu** (app -> layer); **State** e **
 | `Scale` | LREAL | 4096.0 | counts per unita' utente (**> 0**) |
 | `CycleTime` | LREAL | 0.001 | periodo task [s] — deve combaciare (OTG/CSP) |
 | `PositionWindow` | LREAL | 0.01 | deadband "in posizione" [unita'] (CSP) |
+| `StandstillVelocity` | LREAL | 0.01 | soglia di fermo sulla velocità reale [unità/s] (`Info.xMoving`) |
 | `HomeOffset` | DINT | 0 | offset homing [encoder counts -> 0x607C] |
 | `xTouchProbeEnable` | BOOL | FALSE | arma l'hardware TouchProbe |
 | `xTouchProbeRising` | BOOL | FALSE | arma il latch sul fronte di salita |
@@ -45,7 +46,7 @@ Convenzione: **Ctrl** e **Data** le **scrivi tu** (app -> layer); **State** e **
 | `eState` | INT | stato combinato = stato funzionale + eProgress |
 | `eCmdActive` | `E_AXIS_CTRL` | comando attualmente in esecuzione |
 | `xDone` | BOOL | comando corrente completato (= eProgress DONE) |
-| `xError` | BOOL | errore di moto aggregato |
+| `xError` | BOOL | errore di moto aggregato (resta fino ad `AXIS_RESET` o alla perdita dell'abilitazione; blocca i nuovi moti) |
 | `DiagCode` | `SML_DiagCode` | condizione diagnostica live |
 | `DiagText` | STRING(80) | testo della condizione live |
 | `FirstFaultCode` | `SML_DiagCode` | primo guasto latchato (root cause) |
@@ -58,7 +59,7 @@ Convenzione: **Ctrl** e **Data** le **scrivi tu** (app -> layer); **State** e **
 | `lrActualVelocity` | LREAL | velocita' attuale [unita'/s] |
 | `xEnabled` | BOOL | drive in OperationEnabled |
 | `xHomed` | BOOL | homing eseguito almeno una volta (latch) |
-| `xMoving` | BOOL | asse in movimento |
+| `xMoving` | BOOL | velocità reale sopra `StandstillVelocity`, o traiettoria CSP in corso |
 | `xInPosition` | BOOL | percorso CSP: traiettoria finita sul target, posizione reale entro PositionWindow |
 | `Status` | `ST_CiA402_Status` | decoder CiA402 completo (sotto) |
 | `xTouchProbeDoneR` | BOOL | latch fronte salita acquisito |

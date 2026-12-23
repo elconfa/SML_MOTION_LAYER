@@ -23,6 +23,7 @@ VAR_INPUT
     diProfileVelocity      : DINT;   // Speed magnitude [drive units]; must be > 0
     udiProfileAcceleration : UDINT;  // Acceleration [drive accel units]
     udiProfileDeceleration : UDINT;  // Deceleration [drive accel units]
+    diStandstillVelocity   : DINT := 10; // |Velocity_Actual_Value| at or below = at rest [drive velocity units]
 END_VAR
 VAR_OUTPUT
     xMoving : BOOL; // TRUE when axis velocity <> 0 in either direction
@@ -39,11 +40,9 @@ END_VAR
 // -- Internal execute: jog active if either direction AND enabled ----------
 xAnyJog := (xExecute_Jog_F OR xExecute_Jog_R) AND xEnable;
 
-// -- xMoving: detect motion in both directions -----------------------------
-xMoving := NOT Axis.StatusWord.14
-           AND ABS(Axis.Target_Velocity) > 0
-           AND Axis.Modes_of_operation = 3
-           AND Axis.ControlWord.3;
+// -- xMoving: actual velocity (0x606C) in either direction ------------------
+// StatusWord bit 14 is manufacturer-specific, so it is not used
+xMoving := ABS(Axis.Velocity_Actual_Value) > diStandstillVelocity;
 
 // -- Write ramp params only when jogging -----------------------------------
 IF xAnyJog THEN
@@ -129,7 +128,7 @@ CASE iState OF
         Axis.Target_Velocity  := 0;
         Axis.Profile_Velocity := 0;
         xError := TRUE;
-        IF NOT xAnyJog OR xReset THEN
+        IF NOT xEnable OR xReset THEN   // latched until xReset, or until xEnable drops
             xError := FALSE;
             iState := 0;
         END_IF

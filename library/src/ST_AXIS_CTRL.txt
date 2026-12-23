@@ -20,6 +20,7 @@ STRUCT
     Scale          : LREAL := 4096.0;    // [counts/unit] - must be > 0
     CycleTime      : LREAL := 0.001;     // [s] - must match the task (OTG)
     PositionWindow : LREAL := 0.01;      // in-position deadband [units]
+    StandstillVelocity : LREAL := 0.01;  // [units/s] |actual velocity| at or below = at rest (Info.xMoving)
     HomeOffset     : DINT  := 0;         // homing offset [encoder counts] -> 0x607C
 
     // -- TouchProbe (parallel to motion, not an eCmd) ----------

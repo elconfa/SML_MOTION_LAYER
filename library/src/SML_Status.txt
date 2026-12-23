@@ -20,8 +20,8 @@
    - Status_Homed reads Digital_Inputs bit 0 (0x60FD).
      Requires the drive configured to set DI0 when homing completes.
      If unsupported, use HomeDone from FB_SML instead.
-   - STANDSTILL_THRESHOLD is in drive velocity units.
-     Adjust to match your drive's velocity scaling.
+   - diStandstillVelocity is in drive velocity units (FB_AxisCtrl
+     passes Ctrl.StandstillVelocity * Ctrl.Scale).
    ============================================================ *)
 
 FUNCTION_BLOCK SML_Status
@@ -30,6 +30,7 @@ VAR_IN_OUT
 END_VAR
 VAR_INPUT
     xEnable : BOOL; // Level: enable decoding
+    diStandstillVelocity : DINT := 10; // |Velocity_Actual_Value| at or below = at rest [drive velocity units]
 END_VAR
 VAR_OUTPUT
     // -- CiA402 state machine ----------------------------------
@@ -67,10 +68,6 @@ VAR_OUTPUT
     ActSpeed                   : DINT; // [drive velocity units]
     ActTorque                  : INT;  // [0.1 % of rated]
     FollowingError             : DINT; // [encoder counts]
-END_VAR
-
-VAR CONSTANT
-    STANDSTILL_THRESHOLD : DINT := 10; // Velocity units below which axis is "at rest"
 END_VAR
 
 IF NOT xEnable THEN RETURN; END_IF
@@ -129,8 +126,8 @@ Status_SyncPositionMode    := (Axis.Modes_of_operation_display = 8);
 Status_SyncVelocityMode    := (Axis.Modes_of_operation_display = 9);
 
 // -- Motion detection - consistent threshold (no dead zone) ---------------
-Status_Moving     := ABS(Axis.Velocity_Actual_Value) > STANDSTILL_THRESHOLD;
-Status_StandStill := ABS(Axis.Velocity_Actual_Value) <= STANDSTILL_THRESHOLD;
+Status_Moving     := ABS(Axis.Velocity_Actual_Value) > diStandstillVelocity;
+Status_StandStill := ABS(Axis.Velocity_Actual_Value) <= diStandstillVelocity;
 
 // -- Actual values ---------------------------------------------------------
 ActPosition    := Axis.Position_Actual_Value;

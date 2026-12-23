@@ -187,7 +187,7 @@ entrambi, vince il metodo.
 | `eProgress` | `E_PROGRESS` | avanzamento del comando corrente, già scomposto (è la parte "unità" di `eState`). Valori nella tabella sotto |
 | `eCmdActive` | `E_AXIS_CTRL` | il comando **effettivamente in esecuzione** nel FB. Dice "cosa sta facendo l'asse" (es. `AXIS_HOME`), utile anche in caso di errore |
 | `xDone` | BOOL | TRUE quando il comando corrente è **completato** (equivale a `eProgress = PROGRESS_DONE`). Per i comandi continui (JOG) non diventa TRUE |
-| `xError` | BOOL | errore di moto **aggregato** (Power OR Home OR Move OR Vel OR Jog OR CSP OR Reset). **Non** include il TouchProbe |
+| `xError` | BOOL | errore di moto **aggregato** (Power OR Home OR Move OR Vel OR Jog OR CSP OR Reset). **Non** include il TouchProbe. Un errore di moto resta fino ad `AXIS_RESET` (o finché l'asse perde l'abilitazione: disable, quick stop, guasto del drive) e intanto blocca i nuovi comandi di moto; `AXIS_STOP`, `AXIS_DISABLE`, `AXIS_RESET` restano disponibili. In CSP l'OTG porta l'asse a fermo con la rampa |
 | `DiagCode` | `SML_DiagCode` | codice della condizione diagnostica **live** (tabella completa in §12.2) |
 | `DiagText` | STRING(80) | testo leggibile della condizione live (per HMI/log) |
 | `FirstFaultCode` | `SML_DiagCode` | **primo** guasto latchato = root cause; resta finché non fai `AXIS_RESET` |
@@ -228,7 +228,7 @@ vedi [`API_Reference.it.md`](API_Reference.it.md#stato-combinato-estate-int).
 | `lrActualVelocity` | LREAL | velocità attuale [unità/s] |
 | `xEnabled` | BOOL | drive in **OperationEnabled** (abilitato, può muovere). = `Status.OperationEnabled` |
 | `xHomed` | BOOL | homing eseguito **almeno una volta** (latch; resta TRUE fino a spegnimento / nuovo home) |
-| `xMoving` | BOOL | asse in movimento (velocità ≠ 0) |
+| `xMoving` | BOOL | asse in movimento: velocità reale (0x606C, deve essere nel PDO) sopra `Ctrl.StandstillVelocity`, con qualunque comando (anche mentre uno STOP decelera), oppure traiettoria CSP ancora in corso. Il bit 14 della StatusWord non è usato (specifico del costruttore) |
 | `xInPosition` | BOOL | percorso CSP/OTG: traiettoria finita sul target e posizione reale entro `Ctrl.PositionWindow` |
 | `Status` | `ST_CiA402_Status` | decoder CiA402 completo — ogni bit in §5.4 |
 | `xTouchProbeDoneR` | BOOL | latch sul fronte di **salita** acquisito (valore in `TouchProbeRisingValue`) |
@@ -315,6 +315,7 @@ Un errore TouchProbe va nella **diagnostica** e in `Info.xTouchProbeError`, ma
 | `Scale` | 4096.0 | counts per unità utente. **> 0** |
 | `CycleTime` | 0.001 | periodo del task [s]. Deve combaciare (per l'OTG) |
 | `PositionWindow` | 0.01 | deadband "in posizione" [unità] (CSP) |
+| `StandstillVelocity` | 0.01 | [unità/s] a questa velocità reale o sotto l'asse è fermo (`Info.xMoving`). Mettila appena sopra il rumore di velocità del drive da fermo |
 | `HomeOffset` | 0 | offset homing [encoder counts → 0x607C] |
 | `xTouchProbe*` | FALSE | controllo TouchProbe (vedi 6) |
 

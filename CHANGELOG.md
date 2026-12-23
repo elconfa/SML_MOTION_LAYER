@@ -85,6 +85,14 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `FB_S7RTT_OTG`: lowering `lrVelocity` during a CSP move cut the velocity in one cycle (a step in velocity,
   far beyond the acceleration limit). The OTG now ramps down to the new limit with the acceleration and jerk
   limits.
+- `SML_ProfilePosition`, `SML_ProfileVelocity`, `SML_ProfileVelocity_Jog`, `FB_AxisCtrl`: `xMoving` came from
+  StatusWord bit 14, which CiA402 leaves to the manufacturer: on a drive that uses it for something else
+  `Info.xMoving` was wrong (`PLC_APP` waits for it). It also dropped while a STOP was still decelerating,
+  because only the active command was considered. `xMoving` now comes from the actual velocity (0x606C)
+  against a threshold (see Changed).
+- Motion errors cleared inconsistently: PP kept its error until RESET, while PV, jog, homing and CSP dropped
+  it as soon as the command changed, so an error could vanish unseen and the next command ran with the
+  axis in an unknown condition. All motion errors now stay until RESET (see Changed).
 - `SML_Power`: the header and the fault-reset comments said that a new `xExecute` pulse is needed after a
   fault reset; with `xExecute` held TRUE the FB resets a pending fault and enables the drive. Comments only.
 
@@ -112,6 +120,16 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `AXIS_MOVE_CSP` reports DONE (`Info.xInPosition`) when the trajectory has ended on the target **and** the
   actual position of the drive is within `Ctrl.PositionWindow`. Before, it was enough for the trajectory
   (not the drive) to be within the window, so DONE came while the axis was still moving or lagging.
+- `Info.xMoving` is TRUE when the actual velocity (0x606C, must be mapped in the PDO) is above the new
+  `Ctrl.StandstillVelocity` [units/s, default 0.01], whatever the command (also during a STOP ramp), or while
+  the CSP trajectory runs. It no longer reads StatusWord bit 14 and is no longer TRUE for the whole of
+  `AXIS_MOVE_CSP` at rest. The leaf FBs have a new input `diStandstillVelocity` [drive units, default 10];
+  `SML_Status` uses it in place of its constant `STANDSTILL_THRESHOLD`.
+- A motion error (homing, PP, PV, jog, CSP) stays until `AXIS_RESET`, or until the axis loses enable (disable,
+  quick stop, drive fault: these are reported by `SML_Power`). Changing the command no longer clears it. While
+  it is latched, new motion commands are not executed (`AXIS_STOP`, `AXIS_DISABLE` and `AXIS_RESET` still are),
+  and in CSP the OTG ramps the axis to rest. Before, PV, jog, homing and CSP left the error when the command
+  changed. A leaf FB used on its own leaves its error only on `xReset` or when `xEnable` drops.
 - `AXIS_STOP` from CSP decelerates along the OTG (CSP `lrAcceleration`, `lrJerk`) and keeps ControlWord bit 8
   (Halt) off; DONE comes when the ramp reaches velocity 0. In the other modes `AXIS_STOP` still uses the Halt
   bit and the drive's deceleration.
@@ -134,7 +152,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   state decoding, `I_Axis` versus `Ctrl`, multi-axis and the I/O bridge, plus `DISABLE -> RESET -> ENABLE`
   and RESET not enabling the drive, relative moves after a stop the drive did not see and after a jog, mode refused in PP/PV and a command
   released before its mode switch, the CSP stop (no Halt, limits), CSP DONE waiting for the drive and a
-  velocity limit lowered during a CSP move: 86 checks, all passing.
+  velocity limit lowered during a CSP move, `xMoving` with a drive that sets bit 14, motion errors kept until
+  RESET: 91 checks, all passing.
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

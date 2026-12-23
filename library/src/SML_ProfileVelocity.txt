@@ -21,6 +21,7 @@ VAR_INPUT
     diTargetVelocity       : DINT;   // Target velocity [drive units]; signed; 0 = decelerate to stop
     udiProfileAcceleration : UDINT;  // Acceleration [drive accel units]
     udiProfileDeceleration : UDINT;  // Deceleration [drive accel units]
+    diStandstillVelocity   : DINT := 10; // |Velocity_Actual_Value| at or below = at rest [drive velocity units]
 END_VAR
 VAR_OUTPUT
     xMoving     : BOOL; // TRUE when axis velocity <> 0 in either direction
@@ -34,12 +35,9 @@ VAR
     tModeTimeOut  : TIME := T#2S;   // max time for the drive to show PV
 END_VAR
 
-// -- xMoving: detect motion in BOTH forward and reverse --------------------
-// ABS() is required - Target_Velocity < 0 during reverse would miss a plain > 0 check
-xMoving := NOT Axis.StatusWord.14         // Standstill bit = 0 means moving
-           AND ABS(Axis.Target_Velocity) > 0
-           AND Axis.Modes_of_operation = 3
-           AND Axis.ControlWord.3;
+// -- xMoving: actual velocity (0x606C) in either direction ------------------
+// StatusWord bit 14 is manufacturer-specific, so it is not used
+xMoving := ABS(Axis.Velocity_Actual_Value) > diStandstillVelocity;
 
 // -- Write ramp params only when a velocity command is active --------------
 IF xExecute THEN
@@ -132,7 +130,7 @@ CASE iState OF
         Axis.Profile_Velocity := 0; // Also clear PP speed register
         xError      := TRUE;
         xAtVelocity := FALSE;
-        IF NOT xExecute OR xReset THEN
+        IF NOT xEnable OR xReset THEN   // latched until xReset, or until xEnable drops
             xError := FALSE;
             iState := 0;
         END_IF

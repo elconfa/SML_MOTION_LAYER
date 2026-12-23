@@ -53,6 +53,8 @@
      xInjectCommLost        inputs frozen (nothing written to Axis); the drive
                             faults with Error_Code 16#8700 and the PLC sees it
                             when the communication returns
+     xInjectSw14            StatusWord bit 14 always set (manufacturer-specific bit
+                            used by the drive for something else)
    ============================================================ *)
 
 FUNCTION_BLOCK FB_CiA402_Emu
@@ -80,6 +82,7 @@ VAR_INPUT
     xInjectModeRefused    : BOOL;           // mode display frozen
     xInjectNoSetpointInHalt : BOOL;         // PP: setpoints ignored while halted
     xInjectCommLost       : BOOL;           // inputs frozen, drive faults (16#8700)
+    xInjectSw14           : BOOL;           // StatusWord bit 14 always set
 END_VAR
 VAR_OUTPUT
     iState     : INT;    // 0 NotReady, 1 SwitchOnDisabled, 2 Ready, 3 SwitchedOn,
@@ -382,6 +385,7 @@ ELSE
     sw := 0;             // Not Ready to Switch On
 END_CASE
 sw := sw OR 16#0200;     // remote
+IF xInjectSw14 THEN sw := sw OR 16#4000; END_IF
 IF (iState = 4) OR (iState = 5) THEN
     IF xSw10 THEN sw := sw OR 16#0400; END_IF
     IF xSw12 THEN sw := sw OR 16#1000; END_IF

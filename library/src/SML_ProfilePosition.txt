@@ -28,7 +28,7 @@
      20  Setpoint active - wait for acknowledge / target / error
      30  Acknowledged - wait for target reached or new execute
      40  Target reached - hold xDone until execute drops
-     999 Error - hold position; reset by xReset or NOT xEnable
+     999 Error - hold position; latched until xReset or NOT xEnable
    ============================================================ *)
 
 FUNCTION_BLOCK SML_ProfilePosition
@@ -45,11 +45,12 @@ VAR_INPUT
     udiProfileVelocity     : UDINT;  // Move speed [drive velocity units]; must be > 0
     udiProfileAcceleration : UDINT;  // Acceleration [drive accel units]
     udiProfileDeceleration : UDINT;  // Deceleration [drive accel units]
+    diStandstillVelocity   : DINT := 10; // |Velocity_Actual_Value| at or below = at rest [drive velocity units]
 END_VAR
 VAR_OUTPUT
     xDone   : BOOL; // Target position reached (bit 10 set, no following error)
     xBusy   : BOOL; // Setpoint acknowledged (bit 12), motion in progress
-    xMoving : BOOL; // Axis velocity <> 0 (StatusWord bit 14 = 0 on many drives)
+    xMoving : BOOL; // |actual velocity (0x606C)| > diStandstillVelocity
     xError  : BOOL; // Fault (bit 3) or following error (bit 13)
     eProgress : E_PROGRESS; // Level A: unified progress (projection of iState)
 END_VAR
@@ -71,8 +72,8 @@ IF xEnable AND Axis.Modes_of_operation_display = 1 THEN
              AND NOT Axis.StatusWord.10; // NOT Target Reached
 END_IF
 
-// xMoving: bit 14 = standstill flag (0 = moving) - drive-dependent
-xMoving := NOT Axis.StatusWord.14;
+// xMoving from the actual velocity (0x606C): StatusWord bit 14 is manufacturer-specific
+xMoving := ABS(Axis.Velocity_Actual_Value) > diStandstillVelocity;
 
 // -- Write ramp parameters only when commanded -----------------------------
 IF xExecute THEN
@@ -194,7 +195,7 @@ CASE iState OF
             iState := 0;
         END_IF
 
-    999: // Error - hold current position; reset by xReset or dropping xEnable
+    999: // Error - hold current position; latched until xReset, or until xEnable drops
         Axis.Profile_Velocity := 0;
         // SAFETY: hold current position, never write 0 (that commands a move to origin)
         Axis.Target_Position  := Axis.Position_Actual_Value;

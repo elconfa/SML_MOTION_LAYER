@@ -20,6 +20,7 @@ Convention: **Ctrl** and **Data** are **written by you** (app -> layer); **State
 | `Scale` | LREAL | 4096.0 | counts per user unit (**> 0**) |
 | `CycleTime` | LREAL | 0.001 | task period [s] — must match (OTG/CSP) |
 | `PositionWindow` | LREAL | 0.01 | "in position" deadband [units] (CSP) |
+| `StandstillVelocity` | LREAL | 0.01 | at-rest threshold on the actual velocity [units/s] (`Info.xMoving`) |
 | `HomeOffset` | DINT | 0 | homing offset [encoder counts -> 0x607C] |
 | `xTouchProbeEnable` | BOOL | FALSE | arm the TouchProbe hardware |
 | `xTouchProbeRising` | BOOL | FALSE | arm the latch on the rising edge |
@@ -45,7 +46,7 @@ Convention: **Ctrl** and **Data** are **written by you** (app -> layer); **State
 | `eState` | INT | combined state = functional state + eProgress |
 | `eCmdActive` | `E_AXIS_CTRL` | command currently executing |
 | `xDone` | BOOL | current command complete (= eProgress DONE) |
-| `xError` | BOOL | aggregated motion error |
+| `xError` | BOOL | aggregated motion error (latched until `AXIS_RESET` or loss of enable; blocks new motion) |
 | `DiagCode` | `SML_DiagCode` | live diagnostic condition |
 | `DiagText` | STRING(80) | text of the live condition |
 | `FirstFaultCode` | `SML_DiagCode` | first latched fault (root cause) |
@@ -58,7 +59,7 @@ Convention: **Ctrl** and **Data** are **written by you** (app -> layer); **State
 | `lrActualVelocity` | LREAL | actual velocity [units/s] |
 | `xEnabled` | BOOL | drive in OperationEnabled |
 | `xHomed` | BOOL | homing done at least once (latch) |
-| `xMoving` | BOOL | axis is moving |
+| `xMoving` | BOOL | actual velocity above `StandstillVelocity`, or CSP trajectory running |
 | `xInPosition` | BOOL | CSP path: trajectory ended on the target, actual position within PositionWindow |
 | `Status` | `ST_CiA402_Status` | full CiA402 decoder (below) |
 | `xTouchProbeDoneR` | BOOL | rising-edge latch captured |

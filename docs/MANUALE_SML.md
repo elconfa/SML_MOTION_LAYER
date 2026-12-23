@@ -185,7 +185,7 @@ method wins.
 | `eProgress` | `E_PROGRESS` | progress of the current command, already decomposed (the "units" part of `eState`). Values in the table below |
 | `eCmdActive` | `E_AXIS_CTRL` | the command **actually executing** in the FB. Tells you "what the axis is doing" (e.g. `AXIS_HOME`), useful even on error |
 | `xDone` | BOOL | TRUE when the current command is **complete** (= `eProgress = PROGRESS_DONE`). Continuous commands (JOG) never set it |
-| `xError` | BOOL | **aggregated** motion error (Power OR Home OR Move OR Vel OR Jog OR CSP OR Reset). Does **not** include TouchProbe |
+| `xError` | BOOL | **aggregated** motion error (Power OR Home OR Move OR Vel OR Jog OR CSP OR Reset). Does **not** include TouchProbe. A motion error stays until `AXIS_RESET` (or until the axis loses enable: disable, quick stop, drive fault) and blocks new motion commands meanwhile; `AXIS_STOP`, `AXIS_DISABLE`, `AXIS_RESET` stay available. In CSP the OTG ramps the axis to rest |
 | `DiagCode` | `SML_DiagCode` | code of the **live** diagnostic condition (full table in §12.2) |
 | `DiagText` | STRING(80) | readable text of the live condition (for HMI/log) |
 | `FirstFaultCode` | `SML_DiagCode` | **first** latched fault = root cause; stays until `AXIS_RESET` |
@@ -226,7 +226,7 @@ see [`API_Reference.md`](API_Reference.md#combined-state-estate-int).
 | `lrActualVelocity` | LREAL | actual velocity [units/s] |
 | `xEnabled` | BOOL | drive in **OperationEnabled** (enabled, can move). = `Status.OperationEnabled` |
 | `xHomed` | BOOL | homing done **at least once** (latch; stays TRUE until power-off / new home) |
-| `xMoving` | BOOL | axis is moving (velocity ≠ 0) |
+| `xMoving` | BOOL | axis is moving: actual velocity (0x606C, must be in the PDO) above `Ctrl.StandstillVelocity`, in any command (also while a STOP decelerates), or the CSP trajectory still running. StatusWord bit 14 is not used (manufacturer-specific) |
 | `xInPosition` | BOOL | CSP/OTG path: trajectory ended on the target and actual position within `Ctrl.PositionWindow` |
 | `Status` | `ST_CiA402_Status` | full CiA402 decoder — every bit in §5.4 |
 | `xTouchProbeDoneR` | BOOL | **rising**-edge latch captured (value in `TouchProbeRisingValue`) |
@@ -313,6 +313,7 @@ A touch-probe error goes into the **diagnostics** and into `Info.xTouchProbeErro
 | `Scale` | 4096.0 | counts per user unit. **> 0** |
 | `CycleTime` | 0.001 | task period [s]. Must match (for the OTG) |
 | `PositionWindow` | 0.01 | "in position" deadband [units] (CSP) |
+| `StandstillVelocity` | 0.01 | [units/s] at or below this actual velocity the axis is at rest (`Info.xMoving`). Set it just above the velocity noise of the drive at standstill |
 | `HomeOffset` | 0 | homing offset [encoder counts → 0x607C] |
 | `xTouchProbe*` | FALSE | touch-probe control (see 6) |
 

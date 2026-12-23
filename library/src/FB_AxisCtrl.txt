@@ -75,17 +75,20 @@ VAR
 
     // -- gate -------------------------------------------------
     _xMotionEnable : BOOL;
+    _xMotionLock   : BOOL;     // a motion error is latched: no new motion until AXIS_RESET
+    _diStill       : DINT;     // Ctrl.StandstillVelocity in drive velocity units
 
     // -- flags from the leaf FBs ------------------------------
     _xEnabled, _xPowerErr                          : BOOL;
     _xResetDone, _xResetErr                        : BOOL;
     _xHomeBusy, _xHomeDone, _xHomeErr              : BOOL;
-    _xMoveDone, _xMoveBusy, _xMoveMoving, _xMoveErr: BOOL;
-    _xAtVel, _xVelMoving, _xVelErr                 : BOOL;
-    _xJogMoving, _xJogErr                          : BOOL;
+    _xMoveDone, _xMoveBusy, _xMoveErr              : BOOL;
+    _xAtVel, _xVelErr                              : BOOL;
+    _xJogErr                                       : BOOL;
     _xStopped                                      : BOOL;
     _xTpErr                                        : BOOL;   // TouchProbe error (parallel)
-    _xInPos, _xCspErr                              : BOOL;
+    _xInPos, _xCspErr                              : BOOL;   // _xCspErr latched
+    _xCspFault                                     : BOOL;   // CSP error condition this cycle
     _xActiveFault, _xAnyErr                        : BOOL;
 
     // -- combined-state computation ---------------------------
@@ -145,6 +148,11 @@ END_IF
 
 _xMotionEnable := _xEnabled AND Ctrl.xEmergencyStop;
 
+// a motion error (last cycle) blocks new motion until AXIS_RESET clears it;
+// AXIS_STOP, AXIS_DISABLE and AXIS_RESET stay available
+_xMotionLock := _xHomeErr OR _xMoveErr OR _xVelErr OR _xJogErr OR _xCspErr;
+_diStill     := LREAL_TO_DINT(ABS(Ctrl.StandstillVelocity) * Ctrl.Scale);
+
 // user units -> drive raw units (see scaling note in ST_MOVE_DATA)
 _diPos   := LREAL_TO_DINT (Data.lrTargetPosition * Ctrl.Scale);
 _diVelSg := LREAL_TO_DINT (Data.lrVelocity       * Ctrl.Scale);
@@ -175,7 +183,7 @@ inst_Reset(
 inst_Home(
     Axis         := Axis,
     xEnable      := _xMotionEnable,
-    xExecute     := (_eCmd = AXIS_HOME),
+    xExecute     := (_eCmd = AXIS_HOME) AND NOT _xMotionLock,
     xReset       := _xReset,
     diHomeOffset := Ctrl.HomeOffset,
     xBusy        => _xHomeBusy,
@@ -186,7 +194,7 @@ IF _xHomeDone THEN _xHomedLatch := TRUE; END_IF
 inst_MoveAbs(
     Axis                   := Axis,
     xEnable                := _xMotionEnable,
-    xExecute               := (_eCmd = AXIS_MOVE_ABS) OR (_eCmd = AXIS_MOVE_REL),
+    xExecute               := ((_eCmd = AXIS_MOVE_ABS) OR (_eCmd = AXIS_MOVE_REL)) AND NOT _xMotionLock,
     xReset                 := _xReset,
     xContinueMove          := FALSE,
     xRelativeMode          := (_eCmd = AXIS_MOVE_REL),
@@ -194,33 +202,33 @@ inst_MoveAbs(
     udiProfileVelocity     := _udiVel,
     udiProfileAcceleration := _udiAcc,
     udiProfileDeceleration := _udiDec,
+    diStandstillVelocity   := _diStill,
     xDone                  => _xMoveDone,
     xBusy                  => _xMoveBusy,
-    xMoving                => _xMoveMoving,
     xError                 => _xMoveErr);
 
 inst_MoveVel(
     Axis                   := Axis,
     xEnable                := _xMotionEnable,
-    xExecute               := (_eCmd = AXIS_MOVE_VELOCITY),
+    xExecute               := (_eCmd = AXIS_MOVE_VELOCITY) AND NOT _xMotionLock,
     xReset                 := _xReset,
     diTargetVelocity       := _diVelSg,
     udiProfileAcceleration := _udiAcc,
     udiProfileDeceleration := _udiDec,
-    xMoving                => _xVelMoving,
+    diStandstillVelocity   := _diStill,
     xAtVelocity            => _xAtVel,
     xError                 => _xVelErr);
 
 inst_Jog(
     Axis                   := Axis,
     xEnable                := _xMotionEnable,
-    xExecute_Jog_F         := (_eCmd = AXIS_JOG_POS),
-    xExecute_Jog_R         := (_eCmd = AXIS_JOG_NEG),
+    xExecute_Jog_F         := (_eCmd = AXIS_JOG_POS) AND NOT _xMotionLock,
+    xExecute_Jog_R         := (_eCmd = AXIS_JOG_NEG) AND NOT _xMotionLock,
     xReset                 := _xReset,
     diProfileVelocity      := _diVelMg,
     udiProfileAcceleration := _udiAcc,
     udiProfileDeceleration := _udiDec,
-    xMoving                => _xJogMoving,
+    diStandstillVelocity   := _diStill,
     xError                 => _xJogErr);
 
 inst_Stop(
@@ -232,6 +240,7 @@ inst_Stop(
 inst_Status(
     Axis                       := Axis,
     xEnable                    := TRUE,
+    diStandstillVelocity       := _diStill,
     Status_NotReadyToSwitchOn  => Info.Status.NotReadyToSwitchOn,
     Status_SwitchOnDisabled    => Info.Status.SwitchOnDisabled,
     Status_ReadyToSwitchOn     => Info.Status.ReadyToSwitchOn,
@@ -282,11 +291,13 @@ Info.xTouchProbeError := _xTpErr;
 //------------------------------------------------------------------------------
 
 //------------------------------------------------------------------------------
-// /CSP + OTG - active with eCmd = AXIS_MOVE_CSP, and with AXIS_STOP from CSP
+// /CSP + OTG - active with eCmd = AXIS_MOVE_CSP, and with AXIS_STOP or a
+// latched motion error while in CSP (the OTG ramps the axis down)
 //------------------------------------------------------------------------------
-_xInPos   := FALSE;
-_xCspStop := FALSE;
-IF (_eCmd = AXIS_MOVE_CSP) AND _xMotionEnable THEN
+_xInPos    := FALSE;
+_xCspStop  := FALSE;
+_xCspFault := FALSE;
+IF (_eCmd = AXIS_MOVE_CSP) AND _xMotionEnable AND NOT _xMotionLock THEN
     Info.lrActualPosition := DINT_TO_LREAL(Axis.Position_Actual_Value) / Ctrl.Scale;
     CASE _eCspState OF
         0: // switch to CSP (mode 8) + seed OTG at the actual position
@@ -322,13 +333,14 @@ IF (_eCmd = AXIS_MOVE_CSP) AND _xMotionEnable THEN
             _xInPos := (otg.NewPosition = Data.lrTargetPosition) AND (otg.NewVelocity = 0.0)
                        AND (ABS(Info.lrActualPosition - Data.lrTargetPosition) < Ctrl.PositionWindow);
     END_CASE
-    _xCspErr := Axis.StatusWord.13 OR Axis.StatusWord.3 OR otg.xError OR _xPowerErr;
-ELSIF (_eCmd = AXIS_STOP) AND (_eCspState = 1) AND _xMotionEnable
+    _xCspFault := Axis.StatusWord.13 OR Axis.StatusWord.3 OR otg.xError OR _xPowerErr;
+ELSIF ((_eCmd = AXIS_STOP) OR _xMotionLock) AND (_eCspState = 1) AND _xMotionEnable
       AND (Axis.Modes_of_operation_display = 8) THEN
-    // STOP from CSP: the drive follows Target_Position, so the OTG ramps the
-    // velocity to 0 with the CSP limits (acceleration, jerk). Halt stays off:
-    // a drive that honours Halt in CSP would stop on its own ramp, away from
-    // Target_Position, and jump back to it when Halt drops.
+    // STOP from CSP, or a motion error latched in CSP: the drive follows
+    // Target_Position, so the OTG ramps the velocity to 0 with the CSP limits
+    // (acceleration, jerk). Halt stays off: a drive that honours Halt in CSP
+    // would stop on its own ramp, away from Target_Position, and jump back to
+    // it when Halt drops.
     _xCspStop := TRUE;
     otg(
         xInit            := FALSE,
@@ -341,11 +353,17 @@ ELSIF (_eCmd = AXIS_STOP) AND (_eCspState = 1) AND _xMotionEnable
         MaxJerk          := Data.lrJerk);
     Axis.Target_Position := LREAL_TO_DINT(otg.NewPosition * Ctrl.Scale);
     Axis.ControlWord.8   := FALSE;
-    _xStopped := (otg.NewVelocity = 0.0);
-    _xCspErr  := Axis.StatusWord.13 OR Axis.StatusWord.3 OR otg.xError OR _xPowerErr;
+    _xStopped  := (otg.NewVelocity = 0.0);
+    _xCspFault := Axis.StatusWord.13 OR Axis.StatusWord.3 OR otg.xError OR _xPowerErr;
 ELSE
     _eCspState := 0;      // reset the sub-state when not in CSP
-    _xCspErr   := FALSE;
+END_IF
+// CSP error latched like the leaf FBs: until AXIS_RESET, or until the axis
+// loses enable (disable, quick stop, drive fault - reported by SML_Power)
+IF _xReset OR NOT _xMotionEnable THEN
+    _xCspErr := FALSE;
+ELSIF _xCspFault THEN
+    _xCspErr := TRUE;
 END_IF
 //------------------------------------------------------------------------------
 // CSP + OTG/
@@ -385,8 +403,10 @@ Info.lrActualPosition := DINT_TO_LREAL(Axis.Position_Actual_Value) / Ctrl.Scale;
 Info.lrActualVelocity := DINT_TO_LREAL(Axis.Velocity_Actual_Value) / Ctrl.Scale;
 Info.xEnabled         := _xEnabled;
 Info.xHomed           := _xHomedLatch;
-Info.xMoving          := _xMoveMoving OR _xVelMoving OR _xJogMoving OR (_eCmd = AXIS_MOVE_CSP)
-                         OR (_xCspStop AND NOT _xStopped);
+// moving: actual velocity (0x606C) above Ctrl.StandstillVelocity, in any command
+// (also while a STOP decelerates), or the CSP trajectory still running
+Info.xMoving          := (ABS(Info.lrActualVelocity) > ABS(Ctrl.StandstillVelocity))
+                         OR (((_eCmd = AXIS_MOVE_CSP) OR _xCspStop) AND (otg.NewVelocity <> 0.0));
 Info.xInPosition      := _xInPos;
 
 _xAnyErr := _xPowerErr OR _xHomeErr OR _xMoveErr OR _xVelErr
