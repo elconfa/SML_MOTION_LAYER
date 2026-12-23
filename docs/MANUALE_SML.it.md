@@ -170,7 +170,14 @@ ax.Reset();
 
 // proprietà (lettura)
 rPos := ax.Position;      // posizione attuale [unità]
+rVel := ax.Velocity;      // velocità attuale [unità/s]
 bOn  := ax.Enabled;       // drive abilitato
+bRef := ax.Homed;         // homing fatto almeno una volta
+bPos := ax.InPosition;    // CSP: in posizione
+bErr := ax.HasError;      // come State.xError; la causa è in ax.DiagCode
+
+// un comando è finito: controlla ActiveCommand insieme a Progress
+bDone := (ax.ActiveCommand = AXIS_MOVE_ABS) AND (ax.Progress = PROGRESS_DONE);
 ```
 
 Usa **o** i metodi **o** la struct sullo stesso asse. Se nello stesso ciclo si scrivono

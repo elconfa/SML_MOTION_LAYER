@@ -168,7 +168,14 @@ ax.Reset();
 
 // properties (read)
 rPos := ax.Position;      // actual position [units]
+rVel := ax.Velocity;      // actual velocity [units/s]
 bOn  := ax.Enabled;       // drive enabled
+bRef := ax.Homed;         // homing done at least once
+bPos := ax.InPosition;    // CSP: in position
+bErr := ax.HasError;      // as State.xError; the cause is in ax.DiagCode
+
+// a command is done: check ActiveCommand together with Progress
+bDone := (ax.ActiveCommand = AXIS_MOVE_ABS) AND (ax.Progress = PROGRESS_DONE);
 ```
 
 Use **either** the methods **or** the struct on the same axis. If both are written in the same cycle, the

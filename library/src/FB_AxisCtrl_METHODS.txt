@@ -122,3 +122,38 @@ Position := _lrItfActPos;
 PROPERTY Enabled : BOOL
 // GET: drive enabled at the end of the last FB call
 Enabled := _xItfEnabled;
+
+//------------------------------------------------------------
+PROPERTY Velocity : LREAL
+// GET: actual velocity at the end of the last FB call
+Velocity := _lrItfActVel;
+
+//------------------------------------------------------------
+PROPERTY ActiveCommand : E_AXIS_CTRL
+// GET: command executed by the last FB call
+ActiveCommand := _eItfActCmd;
+
+//------------------------------------------------------------
+PROPERTY Progress : E_PROGRESS
+// GET: progress of ActiveCommand (the methods return the same value)
+Progress := _eItfProgress;
+
+//------------------------------------------------------------
+PROPERTY HasError : BOOL
+// GET: aggregated error at the end of the last FB call
+HasError := _xItfError;
+
+//------------------------------------------------------------
+PROPERTY DiagCode : SML_DiagCode
+// GET: diagnostic code at the end of the last FB call
+DiagCode := _eItfDiagCode;
+
+//------------------------------------------------------------
+PROPERTY Homed : BOOL
+// GET: homing done at least once
+Homed := _xItfHomed;
+
+//------------------------------------------------------------
+PROPERTY InPosition : BOOL
+// GET: CSP trajectory ended and drive in the window
+InPosition := _xItfInPos;

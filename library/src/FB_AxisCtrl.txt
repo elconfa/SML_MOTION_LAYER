@@ -112,7 +112,13 @@ VAR
     // -- I_Axis read cache (refreshed at the end of the body) -
     _eItfProgress : E_PROGRESS;
     _lrItfActPos  : LREAL;
+    _lrItfActVel  : LREAL;
     _xItfEnabled  : BOOL;
+    _xItfError    : BOOL;
+    _xItfHomed    : BOOL;
+    _xItfInPos    : BOOL;
+    _eItfActCmd   : E_AXIS_CTRL;
+    _eItfDiagCode : SML_DiagCode;
 END_VAR
 
 //------------------------------------------------------------------------------
@@ -494,7 +500,13 @@ _eCmdOld := _eCmd;
 // I_Axis read cache: what the properties and method results return
 _eItfProgress := State.eProgress;
 _lrItfActPos  := Info.lrActualPosition;
+_lrItfActVel  := Info.lrActualVelocity;
 _xItfEnabled  := Info.xEnabled;
+_xItfError    := State.xError;
+_xItfHomed    := Info.xHomed;
+_xItfInPos    := Info.xInPosition;
+_eItfActCmd   := State.eCmdActive;
+_eItfDiagCode := State.DiagCode;
 //------------------------------------------------------------------------------
 // combined state/
 //------------------------------------------------------------------------------

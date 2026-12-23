@@ -1,0 +1,161 @@
+(* ============================================================
+   PRG_Check_Supervise - regression checks: an axis supervised only
+   through I_Axis
+
+   Axis 1 runs a whole sequence; the sequencer advances only on the
+   properties of the interface, never on State / Info. Those are read
+   only by the checks, to compare them with the properties.
+   Axes 2 and 3 get the same commands through Ctrl; the properties of
+   axis 2 are read several times per cycle, axis 3 has none read.
+   Every chk* variable must end TRUE.
+
+     chkSupInitial   properties read before the first FB call: no error,
+                     no command, no progress
+     chkSupSequence  Enable, Home, MoveAbsolute 100, MoveVelocity -40, Stop,
+                     MoveFollow 30, following error, Reset, MoveAbsolute 10,
+                     Disable: the sequence reaches the end
+     chkSupHomed     Homed FALSE before the homing, TRUE after
+     chkSupVelocity  Velocity = -40 during MoveVelocity
+     chkSupInPos     InPosition with Position = 30
+     chkSupError     HasError, Progress ERROR and DiagCode on the fault
+     chkSupMatch     every property equals State / Info on every cycle
+     chkSupNoStale   Progress of the previous command is recognized with
+                     ActiveCommand (a DONE is never taken for the new one)
+     chkReadOnly     axes 2 and 3 never differ: reading issues no command
+
+   Development test bench, not part of the library.
+   ============================================================ *)
+
+PROGRAM PRG_Check_Supervise
+VAR
+    Axis  : ARRAY[1..3] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..3] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..3] OF ST_MOVE_DATA;
+    State : ARRAY[1..3] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..3] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..3] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..3] OF FB_CiA402_Emu;
+    Sup   : I_Axis;          // axis 1, the only access of the sequencer
+    Rd    : I_Axis;          // axis 2, only read
+    eProg : E_PROGRESS;
+    i     : INT;
+    n     : UDINT;
+    step  : INT;             // stays where the sequence stopped (diagnosis)
+    nStep : UDINT;           // cycles in the step
+    xDone : BOOL;            // command of the step active and done
+    lrDummy : LREAL;
+    xDummy  : BOOL;
+    eCmdDummy  : E_AXIS_CTRL;
+    eDiagDummy : SML_DiagCode;
+
+    chkSupInitial  : BOOL;
+    chkSupSequence : BOOL;
+    chkSupHomed    : BOOL;
+    chkSupVelocity : BOOL;
+    chkSupInPos    : BOOL;
+    chkSupError    : BOOL;
+    chkSupMatch    : BOOL := TRUE;
+    chkSupNoStale  : BOOL := TRUE;
+    chkReadOnly    : BOOL := TRUE;
+
+    xTestDone : BOOL;
+END_VAR
+
+Sup := Ax[1];
+Rd  := Ax[2];
+
+IF n = 0 THEN
+    chkSupInitial := (Sup.ActiveCommand = AXIS_NULL) AND (Sup.Progress = PROGRESS_INVALID)
+                     AND NOT Sup.HasError AND (Sup.DiagCode = DIAG_OK) AND NOT Sup.Homed
+                     AND NOT Sup.InPosition AND NOT Sup.Enabled AND (Sup.Velocity = 0.0);
+    FOR i := 1 TO 3 DO
+        Ctrl[i].xSimulation    := FALSE;
+        Ctrl[i].Scale          := 1.0;
+        Ctrl[i].CycleTime      := 0.001;
+        Ctrl[i].PositionWindow := 0.5;
+        Data[i].lrVelocity     := 200.0;
+        Data[i].lrAcceleration := 1000.0;
+        Data[i].lrDeceleration := 1000.0;
+        Data[i].lrJerk         := 10000.0;
+    END_FOR
+END_IF
+IF NOT xTestDone THEN n := n + 1; END_IF
+
+// -- axis 1: supervisor, interface only -------------------------
+nStep := nStep + 1;
+CASE step OF
+    0:  eProg := Sup.Enable();
+        xDone := (Sup.ActiveCommand = AXIS_ENABLE) AND (Sup.Progress = PROGRESS_DONE) AND Sup.Enabled;
+        IF xDone THEN chkSupHomed := NOT Sup.Homed; END_IF
+    1:  eProg := Sup.Home();
+        xDone := (Sup.ActiveCommand = AXIS_HOME) AND (Sup.Progress = PROGRESS_DONE);
+        IF xDone THEN chkSupHomed := chkSupHomed AND Sup.Homed; END_IF
+    2:  eProg := Sup.MoveAbsolute(lrPosition := 100.0, lrVelocity := 200.0);
+        xDone := (Sup.ActiveCommand = AXIS_MOVE_ABS) AND (Sup.Progress = PROGRESS_DONE);
+        IF xDone AND (Sup.Position <> 100.0) THEN chkSupNoStale := FALSE; END_IF
+    3:  eProg := Sup.MoveVelocity(lrVelocity := -40.0);
+        xDone := (Sup.ActiveCommand = AXIS_MOVE_VELOCITY) AND (Sup.Progress = PROGRESS_DONE) AND (nStep > 200);
+        IF xDone THEN chkSupVelocity := (Sup.Velocity = -40.0); END_IF
+    4:  eProg := Sup.Stop();
+        xDone := (Sup.ActiveCommand = AXIS_STOP) AND (Sup.Progress = PROGRESS_DONE);
+        IF xDone AND (Sup.Velocity <> 0.0) THEN chkSupNoStale := FALSE; END_IF
+    5:  eProg := Sup.MoveFollow(lrPosition := 30.0, lrVelocity := 100.0);
+        xDone := Sup.InPosition;
+        IF xDone THEN chkSupInPos := (Sup.Position = 30.0) AND (Sup.Progress = PROGRESS_DONE); END_IF
+    6:  Emu[1].xInjectFollowingError := TRUE;     // the fault, in the drive
+        xDone := Sup.HasError;
+        IF xDone THEN
+            chkSupError := (Sup.Progress = PROGRESS_ERROR) AND (Sup.DiagCode = DIAG_FOLLOWING_ERROR);
+            Emu[1].xInjectFollowingError := FALSE;
+        END_IF
+    7:  eProg := Sup.Reset();
+        xDone := (Sup.ActiveCommand = AXIS_RESET) AND NOT Sup.HasError AND (Sup.DiagCode = DIAG_OK);
+    8:  eProg := Sup.MoveAbsolute(lrPosition := 10.0, lrVelocity := 200.0);
+        xDone := (Sup.ActiveCommand = AXIS_MOVE_ABS) AND (Sup.Progress = PROGRESS_DONE);
+        IF xDone AND (Sup.Position <> 10.0) THEN chkSupNoStale := FALSE; END_IF
+    9:  eProg := Sup.Disable();
+        xDone := (Sup.ActiveCommand = AXIS_DISABLE) AND (Sup.Progress = PROGRESS_DONE) AND NOT Sup.Enabled;
+    10: chkSupSequence := TRUE;
+        xDone := FALSE;
+END_CASE
+IF xDone THEN step := step + 1; nStep := 0; xDone := FALSE; END_IF
+
+// -- axes 2 and 3: same commands through Ctrl -------------------
+FOR i := 2 TO 3 DO
+    CASE n OF
+        1:    Ctrl[i].eCmd := AXIS_ENABLE;
+        200:  Data[i].lrTargetPosition := 100.0; Ctrl[i].eCmd := AXIS_MOVE_ABS;
+        1200: Data[i].lrVelocity := 40.0; Ctrl[i].eCmd := AXIS_MOVE_VELOCITY;
+        1500: Ctrl[i].eCmd := AXIS_NULL;
+        1800: Data[i].lrTargetPosition := 50.0; Ctrl[i].eCmd := AXIS_MOVE_CSP;
+        3500: Ctrl[i].eCmd := AXIS_DISABLE;
+    END_CASE
+END_FOR
+FOR i := 1 TO 3 DO
+    eProg := Rd.Progress;  eCmdDummy := Rd.ActiveCommand; eDiagDummy := Rd.DiagCode;
+    xDummy := Rd.HasError; xDummy := Rd.Homed; xDummy := Rd.InPosition; xDummy := Rd.Enabled;
+    lrDummy := Rd.Velocity; lrDummy := Rd.Position;
+END_FOR
+
+// -- axes and drives -------------------------------------------
+FOR i := 1 TO 3 DO
+    Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
+    Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
+END_FOR
+
+// -- comparisons ------------------------------------------------
+IF (Sup.Progress <> State[1].eProgress) OR (Sup.ActiveCommand <> State[1].eCmdActive)
+   OR (Sup.HasError <> State[1].xError) OR (Sup.DiagCode <> State[1].DiagCode)
+   OR (Sup.Homed <> Info[1].xHomed) OR (Sup.InPosition <> Info[1].xInPosition)
+   OR (Sup.Enabled <> Info[1].xEnabled) OR (Sup.Position <> Info[1].lrActualPosition)
+   OR (Sup.Velocity <> Info[1].lrActualVelocity) THEN
+    chkSupMatch := FALSE;
+END_IF
+IF (Ctrl[2].eCmd <> Ctrl[3].eCmd) OR (State[2].eCmdActive <> State[3].eCmdActive)
+   OR (State[2].eProgress <> State[3].eProgress)
+   OR (Info[2].lrActualPosition <> Info[3].lrActualPosition)
+   OR (Axis[2].ControlWord <> Axis[3].ControlWord) THEN
+    chkReadOnly := FALSE;
+END_IF
+
+IF n >= 6000 THEN xTestDone := TRUE; END_IF

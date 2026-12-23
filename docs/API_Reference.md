@@ -211,5 +211,7 @@ END_IF
   `Enable()`, `Disable()`, `Reset()`, `Home()`, `MoveAbsolute(lrPosition, lrVelocity)`,
   `MoveRelative(lrDistance, lrVelocity)`, `MoveVelocity(lrVelocity)`,
   `Jog(xForward, xReverse, lrVelocity)`, `MoveFollow(lrPosition, lrVelocity)`, `Stop()`; plus read-only
-  properties `Position` (LREAL), `Enabled` (BOOL).
+  properties `Position` (LREAL), `Velocity` (LREAL), `Enabled` (BOOL), `ActiveCommand` (`E_AXIS_CTRL`),
+  `Progress` (`E_PROGRESS`), `HasError` (BOOL), `DiagCode` (`SML_DiagCode`), `Homed` (BOOL), `InPosition` (BOOL).
+  Reading a property never issues a command.
 - **Diagnostics detail** (`SML_DiagCode` categories, reset): see [`MANUALE_SML.md`](MANUALE_SML.md) §12.
