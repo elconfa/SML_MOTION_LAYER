@@ -82,6 +82,11 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   while the axis was running: the drive stopped in one cycle, or on its own Halt ramp and then jumped back to
   the frozen target when the Halt dropped. The OTG now ramps the velocity to 0 with the CSP acceleration and
   jerk, and the Halt bit stays off in CSP (see Changed).
+- `FB_S7RTT_OTG`: lowering `lrVelocity` during a CSP move cut the velocity in one cycle (a step in velocity,
+  far beyond the acceleration limit). The OTG now ramps down to the new limit with the acceleration and jerk
+  limits.
+- `SML_Power`: the header and the fault-reset comments said that a new `xExecute` pulse is needed after a
+  fault reset; with `xExecute` held TRUE the FB resets a pending fault and enables the drive. Comments only.
 
 ### Changed (behavior)
 - A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,
@@ -128,8 +133,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   covering enable, quick stop, reset, homing, PP, PV, jog, CSP + OTG, stop, command changes, touch probe,
   state decoding, `I_Axis` versus `Ctrl`, multi-axis and the I/O bridge, plus `DISABLE -> RESET -> ENABLE`
   and RESET not enabling the drive, relative moves after a stop the drive did not see and after a jog, mode refused in PP/PV and a command
-  released before its mode switch, the CSP stop (no Halt, limits) and CSP DONE waiting for the drive: 84
-  checks, all passing.
+  released before its mode switch, the CSP stop (no Halt, limits), CSP DONE waiting for the drive and a
+  velocity limit lowered during a CSP move: 86 checks, all passing.
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

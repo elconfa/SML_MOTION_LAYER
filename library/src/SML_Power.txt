@@ -6,10 +6,12 @@
      SwitchOnDisabled -> ReadyToSwitchOn -> SwitchedOn -> OperationEnabled
 
    KEY DESIGN CHOICES (vs original OpenSML):
-   - xExecute (edge/level) instead of xEnable:
-     After a fault reset the drive returns to Idle and REQUIRES a
-     new xExecute pulse.  This prevents automatic re-enable after
-     any fault - the operator must consciously re-request power.
+   - xExecute (level) instead of xEnable: TRUE requests Operation
+     Enabled, FALSE disables.  A fault present at the request is
+     reset first (bit 7 pulse), then the drive is enabled, while
+     xExecute stays TRUE.  A fault while enabled, or a timeout, latches
+     xError until xExecute drops: no automatic re-enable after it
+     (FB_AxisCtrl drops the request on AXIS_RESET / AXIS_DISABLE).
    - Single tonTimeout instance with explicit IN management per state.
    - Proper CiA402 Shutdown command on disable (bit3=0, bit0=0).
    - All control bits forced low in error state.
@@ -65,14 +67,14 @@ CASE iState OF
         END_IF
 
     10: // Fault Reset - pulse bit 7 (rising edge 0->1 clears fault)
-        // On success: return to IDLE (not directly to enable).
-        // Operator must re-assert xExecute to intentionally re-enable.
+        // On success: back to idle, which starts the enable sequence while
+        // xExecute is still TRUE.
         Axis.ControlWord.7 := TRUE;
         tonTimeout.IN := TRUE;
         IF tonTimeout.Q AND NOT Axis.StatusWord.3 THEN
             Axis.ControlWord.7 := FALSE;
             tonTimeout.IN := FALSE;
-            iState := 0; // Back to idle - requires deliberate re-enable
+            iState := 0; // Back to idle
         ELSIF tonTimeout.Q THEN
             tonTimeout.IN := FALSE;
             iState := 999; // Drive did not clear fault within timeout

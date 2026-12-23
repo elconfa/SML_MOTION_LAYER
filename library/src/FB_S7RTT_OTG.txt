@@ -96,6 +96,7 @@ VAR
     _un, _wn     : LREAL;   // state after this cycle
     _dv, _k, _at : LREAL;   // jerk-limited ramp to a velocity
     _q, _apMax   : LREAL;
+    _vLim        : LREAL;   // velocity clamp: MaxVelocity, or the actual speed while above it
     _ap, _lo, _hi: LREAL;   // braking deceleration and its bisection bounds
     _t1, _t2, _t3, _du1, _j1 : LREAL;  // stopping profile
     _dStop       : LREAL;   // stopping distance
@@ -148,6 +149,8 @@ IF NOT ControlInterface THEN
         _x := _sg * _posError;
         _u := _sg * _vel;
         _w := _sg * _acc;
+        // a MaxVelocity lowered during the move is reached with the ramp, not cut
+        _vLim := MAX(MaxVelocity, ABS(_u));
 
         // "go" step: jerk-limited ramp toward +MaxVelocity
         _dv := MaxVelocity - _u;
@@ -156,7 +159,7 @@ IF NOT ControlInterface THEN
         IF _dv < 0.0 THEN _at := -_at; END_IF
         _at := LIMIT(-MaxAcceleration, _at, MaxAcceleration);
         _wg := _w + LIMIT(-_jdt, _at - _w, _jdt);
-        _ug := MIN(MaxVelocity, _u + _wg * CycleTIme);
+        _ug := MIN(_vLim, _u + _wg * CycleTIme);
         _xg := _x - _ug * CycleTIme;
 
         // can the axis still stop before the target after the "go" step?
@@ -230,7 +233,7 @@ IF NOT ControlInterface THEN
             _wn := _w + LIMIT(-_jdt, _at - _w, _jdt);
         END_IF
 
-        _un := LIMIT(-MaxVelocity, _u + _wn * CycleTIme, MaxVelocity);
+        _un := LIMIT(-_vLim, _u + _wn * CycleTIme, _vLim);
         IF (ABS(_x - _un * CycleTIme) <= _jdt * CycleTIme * CycleTIme)
            AND (ABS(_un) <= _jdt * CycleTIme) AND (ABS(_w) <= _jdt) THEN
             // last step: remaining error below one jerk step - snap to the target
@@ -255,7 +258,8 @@ ELSE
     IF (ABS(_vel + _dv - _un) <= _jdt * CycleTIme) AND (ABS(_acc) <= _jdt) THEN
         _un := _vel + _dv; _acc := 0.0;   // last step: on the target velocity
     END_IF
-    _vel := LIMIT(-MaxVelocity, _un, MaxVelocity);
+    _vLim := MAX(MaxVelocity, ABS(_vel));   // a lowered MaxVelocity is reached with the ramp
+    _vel := LIMIT(-_vLim, _un, _vLim);
     _pos := _pos + _vel * CycleTIme;
 
 END_IF

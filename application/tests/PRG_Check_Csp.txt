@@ -1,7 +1,7 @@
 (* ============================================================
    PRG_Check_Csp - regression checks: CSP + OTG, stop from CSP
 
-   Five independent axes in parallel (Scale 10000 counts/unit, so the
+   Six independent axes in parallel (Scale 10000 counts/unit, so the
    integer positions resolve 0.0001 units). Velocity and acceleration
    are measured on the actual position the emulated drive reports:
    velocity per cycle, acceleration over a 10-cycle window.
@@ -16,31 +16,33 @@
      5  CSP to 50, the drive follows at 40/s     chkCspDoneActual (no DONE while the
         (slower than the OTG)                    actual position is outside the window),
                                                  chkCspDoneLate
+     6  CSP to 60, lrVelocity 100 -> 30 during   chkCspVelDown (acceleration limit kept),
+        the move                                 chkCspVelDownReach
 
    Development test bench, not part of the library.
    ============================================================ *)
 
 PROGRAM PRG_Check_Csp
 VAR
-    Axis  : ARRAY[1..5] OF OpenSML_Axis;
-    Ctrl  : ARRAY[1..5] OF ST_AXIS_CTRL;
-    Data  : ARRAY[1..5] OF ST_MOVE_DATA;
-    State : ARRAY[1..5] OF ST_AXIS_STATE;
-    Info  : ARRAY[1..5] OF ST_AXIS_INFO;
-    Ax    : ARRAY[1..5] OF FB_AxisCtrl;
-    Emu   : ARRAY[1..5] OF FB_CiA402_Emu;
+    Axis  : ARRAY[1..6] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..6] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..6] OF ST_MOVE_DATA;
+    State : ARRAY[1..6] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..6] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..6] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..6] OF FB_CiA402_Emu;
     i     : INT;
     k     : INT;
     n     : UDINT;
 
     // -- measurement on the actual position (axes 1..3) ------
-    lrPosOld : ARRAY[1..5] OF LREAL;
-    lrVel    : ARRAY[1..5] OF LREAL;              // [units/s] last cycle
-    aVelHist : ARRAY[1..5, 0..9] OF LREAL;        // last 10 velocities
+    lrPosOld : ARRAY[1..6] OF LREAL;
+    lrVel    : ARRAY[1..6] OF LREAL;              // [units/s] last cycle
+    aVelHist : ARRAY[1..6, 0..9] OF LREAL;        // last 10 velocities
     lrAcc    : LREAL;
-    maxPos   : ARRAY[1..5] OF LREAL;
-    maxVel   : ARRAY[1..5] OF LREAL;
-    maxAcc   : ARRAY[1..5] OF LREAL;
+    maxPos   : ARRAY[1..6] OF LREAL;
+    maxVel   : ARRAY[1..6] OF LREAL;
+    maxAcc   : ARRAY[1..6] OF LREAL;
     maxStep3 : LREAL;                             // axis 3: largest step around CSP -> PP
     xStopDoneSeen4 : BOOL;
 
@@ -58,12 +60,14 @@ VAR
     chkStopCspLimits     : BOOL;
     chkCspDoneActual     : BOOL;
     chkCspDoneLate       : BOOL;
+    chkCspVelDown        : BOOL;
+    chkCspVelDownReach   : BOOL;
 
     xTestDone : BOOL;
 END_VAR
 
 IF n = 0 THEN
-    FOR i := 1 TO 5 DO
+    FOR i := 1 TO 6 DO
         Ctrl[i].xSimulation    := FALSE;
         Ctrl[i].Scale          := 10000.0;
         Ctrl[i].CycleTime      := 0.001;
@@ -80,7 +84,7 @@ IF n = 0 THEN
 END_IF
 IF NOT xTestDone THEN n := n + 1; END_IF
 IF n = 1 THEN
-    FOR i := 1 TO 5 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
+    FOR i := 1 TO 6 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
 END_IF
 
 // -- 1: reach a target -----------------------------------------
@@ -130,17 +134,25 @@ IF n = 2000 THEN
     chkCspDoneLate := State[5].xDone AND (ABS(Info[5].lrActualPosition - 50.0) <= Ctrl[5].PositionWindow);
 END_IF
 
+// -- 6: velocity limit lowered during the move ----------------
+IF n = 200 THEN Data[6].lrTargetPosition := 60.0; Ctrl[6].eCmd := AXIS_MOVE_CSP; END_IF
+IF n = 500 THEN Data[6].lrVelocity := 30.0; END_IF
+IF n = 2400 THEN
+    chkCspVelDown      := (maxAcc[6] <= 1000.0 * 1.1);
+    chkCspVelDownReach := State[6].xDone AND (ABS(Info[6].lrActualPosition - 60.0) <= Ctrl[6].PositionWindow);
+END_IF
+
 IF n >= 2500 THEN xTestDone := TRUE; END_IF
 
 // -- axes and drives -------------------------------------------
-FOR i := 1 TO 5 DO
+FOR i := 1 TO 6 DO
     Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
     Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
 END_FOR
 
 // -- measurement -------------------------------------------------
 k := TO_INT(n MOD 10);
-FOR i := 1 TO 5 DO
+FOR i := 1 TO 6 DO
     IF n > 1 THEN
         lrVel[i] := (Info[i].lrActualPosition - lrPosOld[i]) / Ctrl[i].CycleTime;
         IF n > 12 THEN
