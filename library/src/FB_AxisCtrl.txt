@@ -326,6 +326,9 @@ IF (_eCmd = AXIS_MOVE_CSP) AND _xMotionEnable AND NOT _xMotionLock THEN
         0: // switch to CSP (mode 8) + seed OTG at the actual position
             Axis.Modes_of_operation := 8;
             Axis.ControlWord.3      := (Axis.Modes_of_operation_display = 8);
+            // the drive follows Target_Position as soon as it is enabled in CSP: hold the
+            // actual position (after a jog or a velocity move the old target is far away)
+            Axis.Target_Position    := Axis.Position_Actual_Value;
             otg(
                 xInit            := TRUE,
                 CurrentPosition  := Info.lrActualPosition,

@@ -105,6 +105,9 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   real jerk-limited stopping distance and brakes so that it stops on the target; a new target during the move
   and a target behind the axis use the same rule. The velocity interface no longer overshoots the requested
   velocity either. The OTG no longer writes its `MaxJerk` input (a jerk of 0 still means no jerk limit).
+- `FB_AxisCtrl`: **position jump** when `AXIS_MOVE_CSP` followed a jog or a velocity move. The drive was enabled in
+  CSP while `Target_Position` still held an old value (for example the position at the last enable), and followed it
+  at once. During the switch to CSP the target is now the actual position.
 - `FB_AxisCtrl`: **step stop** on `AXIS_STOP` from CSP. The OTG stopped at once, so `Target_Position` froze
   while the axis was running: the drive stopped in one cycle, or on its own Halt ramp and then jumped back to
   the frozen target when the Halt dropped. The OTG now ramps the velocity to 0 with the CSP acceleration and
