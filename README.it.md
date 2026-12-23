@@ -187,8 +187,8 @@ In questo repository convivono due livelli con storie molto diverse alle spalle,
   dichiarato è proprio un controllore senza Distributed Clocks.)
 - **Il livello sopra è nuovo, ed è testato in simulazione.** `FB_AxisCtrl`, il contratto `Ctrl / Data / State / Info`,
   `I_Axis`, l'array multi-asse e il livello MAPPING sono la riorganizzazione di quel codice di campo in una libreria
-  riutilizzabile. Compilano in CoDeSys 3.5 e girano contro un emulatore CiA402 nei banchi di test, ma non hanno
-  ancora mosso una macchina vera. Ri-verifica con un Build dopo l'import (i sorgenti sono export `.txt`, quindi non
+  riutilizzabile. Compilano in CoDeSys 3.5 e in TwinCAT 3 (build 4026) e, su entrambi, girano contro un emulatore CiA402
+  nei banchi di test con gli stessi esiti, ma non hanno ancora mosso una macchina vera. Ri-verifica con un Build dopo l'import (i sorgenti sono export `.txt`, quindi non
   c'è ancora un binario di cui fidarsi).
 - **È stata provata una sola famiglia di drive.** Le ore di campo sono su drive Delta. I costruttori differiscono su
   metodi di homing, comportamento del touch probe e scalatura: su altro hardware aspettati qualche aggiustamento, e

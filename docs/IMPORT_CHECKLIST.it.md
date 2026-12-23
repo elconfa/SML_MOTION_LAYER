@@ -172,6 +172,19 @@ metodi/proprieta' dell'interfaccia non esistono come oggetti figli del FB.
 
 ---
 
+## 5b. Differenze fra CoDeSys e TwinCAT
+
+Il sorgente è lo stesso su entrambi. Cambia quello che gli sta intorno:
+- **Periodo del task**: un nuovo progetto PLC TwinCAT ha un task da 10 ms, mentre `Ctrl.CycleTime` vale 0.001 di
+  default. Metti il task a 1 ms, oppure `Ctrl.CycleTime` al periodo reale: la traiettoria CSP lo integra a ogni
+  chiamata.
+- **Libreria standard**: `Tc2_Standard` al posto di `Standard`.
+- **I timeout vanno in tempo reale**, non a cicli: `AXIS_RESET` dura sempre 500 ms. Una sequenza che conta i cicli deve
+  tenerne conto (nella simulazione CoDeSys un ciclo da 1 ms può durare di più, in TwinCAT no).
+- **I/O**: vedi `GUIDA_IO_Linking`.
+
+---
+
 ## 6. Verifica (dopo Build pulito)
 
 1. [ ] **Build**: zero errori nuovi; `E_*`, `ST_*`, `U_*`, `I_Axis`, `GVL_*`,

@@ -114,6 +114,9 @@ non esistono come **oggetti figli**:
 > controllo con 0 errori e 0 warning, si installa come `SML, 0.9.1.0`, e `application/starter` compila
 > contro di essa con il prefisso `SML.` (tipi, enum, `I_Axis` e le costanti `qualified_only`
 > `SML.GVL_SML_CONST.*`).
+>
+> **Verificata** su TwinCAT 3.1 build 4026.29: libreria e applicazione compilano con 0 errori, e tutti i banchi di
+> regressione danno gli stessi esiti di CODESYS nel runtime in modalità utente (task da 1 ms).
 
 ## Referenziarla da un'applicazione
 

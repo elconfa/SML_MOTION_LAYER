@@ -185,8 +185,8 @@ This repository holds two layers with very different track records, and the diff
   whose stated use case is a controller without Distributed Clocks.)
 - **The layer on top is new, and simulation-tested.** `FB_AxisCtrl`, the `Ctrl / Data / State / Info` contract,
   `I_Axis`, the multi-axis array and the MAPPING layer are the reorganization of that field code into a reusable
-  library. They compile in CoDeSys 3.5 and run against a CiA402 emulator in the test benches, but they have not yet
-  moved a real machine. Re-verify with a Build after importing (the sources are `.txt` exports, so there is no
+  library. They compile in CoDeSys 3.5 and TwinCAT 3 (build 4026) and, on both, run against a CiA402 emulator in the
+  test benches with the same results, but they have not yet moved a real machine. Re-verify with a Build after importing (the sources are `.txt` exports, so there is no
   binary to trust yet).
 - **Only one drive family has been exercised.** The field record is on Delta drives. Vendors differ on homing
   methods, touch-probe behaviour and scaling, so expect some adjustment on other hardware, and please report what

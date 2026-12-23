@@ -111,6 +111,9 @@ exist as **child objects**:
 > **Verified** on CODESYS V3.5 SP18 Patch 3 with an automated headless build: the library checks with 0 errors
 > and 0 warnings, installs as `SML, 0.9.1.0`, and `application/starter` compiles against it with the `SML.`
 > prefix (types, enums, `I_Axis`, and the `qualified_only` constants `SML.GVL_SML_CONST.*`).
+>
+> **Verified** on TwinCAT 3.1 build 4026.29: library and application compile with 0 errors, and all the regression
+> benches give the same results as on CODESYS in the usermode runtime (1 ms task).
 
 ## Reference it from an application
 

@@ -168,6 +168,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   bit and the drive's deceleration.
 
 ### Documentation
+- Library and application verified on TwinCAT 3.1 build 4026.29 too: 0 errors, and the regression benches give the
+  same results as on CODESYS. `IMPORT_CHECKLIST` lists the platform differences.
 - `library/README`: the CODESYS build steps start from a library template (an empty project has no Library
   Manager, so `Standard` is missing) and use *Check all pool objects*. Library + consumer setup verified on
   CODESYS SP18.

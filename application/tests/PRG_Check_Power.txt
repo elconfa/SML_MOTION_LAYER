@@ -195,11 +195,11 @@ IF n = 3000 THEN
     Emu[8].xInjectModeRefused := FALSE;
     Ctrl[8].eCmd := AXIS_RESET;
 END_IF
-IF n = 3500 THEN
+IF n = 3700 THEN   // SML_Reset always takes 500 ms of real time
     chkResetLeaf := State[8].xDone AND NOT State[8].xError;
     Ctrl[8].eCmd := AXIS_HOME;
 END_IF
-IF n = 4000 THEN
+IF n = 4200 THEN
     chkHomeAfterReset := (State[8].eCmdActive = AXIS_HOME) AND State[8].xDone AND NOT State[8].xError;
     xTestDone := TRUE;
 END_IF
