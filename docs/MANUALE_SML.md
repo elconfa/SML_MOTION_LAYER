@@ -88,8 +88,8 @@ Set `Ctrl.eCmd` to the value you want. The "DONE when" column tells you when
 | `AXIS_MOVE_VELOCITY` | continuous velocity (PV) | `lrVelocity` (**signed**), `lrAcceleration`, `lrDeceleration` | velocity reached | MC_MoveVelocity |
 | `AXIS_JOG_POS` | jog positive (held) | `lrVelocity` (magnitude) | — (continuous motion) | MC_Jog + |
 | `AXIS_JOG_NEG` | jog negative (held) | `lrVelocity` (magnitude) | — (continuous motion) | MC_Jog − |
-| `AXIS_MOVE_CSP` | CSP+OTG jerk-limited following | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrJerk` | within `PositionWindow` | **online** re-targetable |
-| `AXIS_STOP` | Halt (controlled deceleration) | — | axis stopped | MC_Halt; in PP the interrupted move is cancelled (the next command does not resume it) |
+| `AXIS_MOVE_CSP` | CSP+OTG jerk-limited following | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrJerk` | trajectory ended on the target and actual position within `PositionWindow` | **online** re-targetable |
+| `AXIS_STOP` | Halt (controlled deceleration) | — | axis stopped | MC_Halt; in PP the interrupted move is cancelled (the next command does not resume it); from CSP the OTG ramps to 0 with `lrAcceleration`/`lrJerk`, Halt bit off |
 
 **Golden rules**
 - To **enable**, any command other than `AXIS_NULL`/`AXIS_DISABLE` is enough (enable is implicit).
@@ -227,7 +227,7 @@ see [`API_Reference.md`](API_Reference.md#combined-state-estate-int).
 | `xEnabled` | BOOL | drive in **OperationEnabled** (enabled, can move). = `Status.OperationEnabled` |
 | `xHomed` | BOOL | homing done **at least once** (latch; stays TRUE until power-off / new home) |
 | `xMoving` | BOOL | axis is moving (velocity ≠ 0) |
-| `xInPosition` | BOOL | within `Ctrl.PositionWindow` of the target (CSP/OTG path) |
+| `xInPosition` | BOOL | CSP/OTG path: trajectory ended on the target and actual position within `Ctrl.PositionWindow` |
 | `Status` | `ST_CiA402_Status` | full CiA402 decoder — every bit in §5.4 |
 | `xTouchProbeDoneR` | BOOL | **rising**-edge latch captured (value in `TouchProbeRisingValue`) |
 | `xTouchProbeDoneF` | BOOL | **falling**-edge latch captured (value in `TouchProbeFallingValue`) |

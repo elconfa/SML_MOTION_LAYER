@@ -72,6 +72,16 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   (the two captures were alternative states), so a pulse width could not be measured (`PLC_APP` measures this
   way). The two latches are now independent channels, each with its own capture timeout; inputs and outputs
   are unchanged.
+- `FB_S7RTT_OTG`: **overshoot** in CSP. The OTG chose its braking point with `sqrt(2 * a * distance)`, which
+  ignores the jerk limit, so the axis passed the target (59.9 on a move to 50 with a 1000, j 10000) and then
+  oscillated around it without settling: `AXIS_MOVE_CSP` stayed BUSY. The OTG now replans every cycle with the
+  real jerk-limited stopping distance and brakes so that it stops on the target; a new target during the move
+  and a target behind the axis use the same rule. The velocity interface no longer overshoots the requested
+  velocity either. The OTG no longer writes its `MaxJerk` input (a jerk of 0 still means no jerk limit).
+- `FB_AxisCtrl`: **step stop** on `AXIS_STOP` from CSP. The OTG stopped at once, so `Target_Position` froze
+  while the axis was running: the drive stopped in one cycle, or on its own Halt ramp and then jumped back to
+  the frozen target when the Halt dropped. The OTG now ramps the velocity to 0 with the CSP acceleration and
+  jerk, and the Halt bit stays off in CSP (see Changed).
 
 ### Changed (behavior)
 - A method of `I_Axis` no longer writes `Ctrl.eCmd`/`Data` immediately: the FB applies it at its next call,
@@ -94,6 +104,12 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   completed). The drive's setting for relative moves (0x60F2) no longer matters.
 - A position, velocity or jog command whose mode the drive does not show within 2 s now ends in error
   (`DIAG_MOVE_ERROR` / `DIAG_VEL_ERROR` / `DIAG_JOG_ERROR`) instead of staying BUSY.
+- `AXIS_MOVE_CSP` reports DONE (`Info.xInPosition`) when the trajectory has ended on the target **and** the
+  actual position of the drive is within `Ctrl.PositionWindow`. Before, it was enough for the trajectory
+  (not the drive) to be within the window, so DONE came while the axis was still moving or lagging.
+- `AXIS_STOP` from CSP decelerates along the OTG (CSP `lrAcceleration`, `lrJerk`) and keeps ControlWord bit 8
+  (Halt) off; DONE comes when the ramp reaches velocity 0. In the other modes `AXIS_STOP` still uses the Halt
+  bit and the drive's deceleration.
 
 ### Documentation
 - `library/README`: the CODESYS build steps start from a library template (an empty project has no Library
@@ -112,7 +128,8 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   covering enable, quick stop, reset, homing, PP, PV, jog, CSP + OTG, stop, command changes, touch probe,
   state decoding, `I_Axis` versus `Ctrl`, multi-axis and the I/O bridge, plus `DISABLE -> RESET -> ENABLE`
   and RESET not enabling the drive, relative moves after a stop the drive did not see and after a jog, mode refused in PP/PV and a command
-  released before its mode switch: 80 checks. 6 fail today on known defects that the next fixes address.
+  released before its mode switch, the CSP stop (no Halt, limits) and CSP DONE waiting for the drive: 84
+  checks, all passing.
 - Test bench `PRG_Sequence_Test`: command sequences that went wrong (homing repeated after more than 2 s, two
   PP moves in a row, jog then velocity, velocity then stop then enable, four touch-probe captures), against a
   mode-aware CiA402 emulator. It fails on the code before these fixes and passes after them.

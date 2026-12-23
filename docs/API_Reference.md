@@ -59,7 +59,7 @@ Convention: **Ctrl** and **Data** are **written by you** (app -> layer); **State
 | `xEnabled` | BOOL | drive in OperationEnabled |
 | `xHomed` | BOOL | homing done at least once (latch) |
 | `xMoving` | BOOL | axis is moving |
-| `xInPosition` | BOOL | within PositionWindow (CSP path) |
+| `xInPosition` | BOOL | CSP path: trajectory ended on the target, actual position within PositionWindow |
 | `Status` | `ST_CiA402_Status` | full CiA402 decoder (below) |
 | `xTouchProbeDoneR` | BOOL | rising-edge latch captured |
 | `xTouchProbeDoneF` | BOOL | falling-edge latch captured |

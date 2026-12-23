@@ -27,19 +27,20 @@
    moved, the OTG re-initialized every cycle and never advanced.  xInit makes
    the seed deterministic and decouples it from value comparison.
 
-   ALGORITHM - S-curve (jerk-limited trapezoidal):
-   Each cycle:
-   1. Compute desired velocity:
-      - Position mode: braking-limited velocity toward target
-        v_brake = sqrt(2 * MaxAcceleration * |position_error|)
-        (limits speed proportionally as target approaches - no overshoot)
-      - Velocity mode: directly use TargetVelocity
-   2. Compute desired acceleration = (v_desired - v_current) / dt
-      Clamped to +/-MaxAcceleration
-   3. Apply jerk limit: change in acceleration limited to MaxJerk * dt
-   4. Integrate acceleration -> velocity (clamped to +/-MaxVelocity)
-   5. Integrate velocity -> position
-   6. Snap to target in position mode when within one-step distance
+   ALGORITHM - S-curve (jerk-limited), replanned every cycle:
+   Position interface - each cycle the FB tries one "go" step (jerk
+   toward MaxVelocity) and computes, from the state it would reach, the
+   shortest stopping distance that respects MaxAcceleration and MaxJerk:
+   ramp the acceleration to -ap, hold it, ramp it back to 0 at zero
+   velocity.  If that distance still fits before the target the step is
+   taken, otherwise the FB brakes, choosing (bisection) the deceleration
+   ap that stops exactly on the target.  A target behind the axis, or a
+   new target during the move, is handled by the same rule: the FB
+   brakes, reverses and approaches again (no overshoot from rest).
+   Velocity interface - the acceleration follows the jerk-limited ramp
+   that reaches TargetVelocity without passing it.
+   The last cycle snaps to the target (position, or velocity) when the
+   remaining error is below what one jerk step can produce.
 
    NAMING NOTE:
    "CycleTIme" (capital I) is intentional - matches the typo present
@@ -86,12 +87,22 @@ VAR
     _initialized : BOOL;    // FALSE until first seed is applied
 
     // -- Temporaries (declared here - no VAR_TEMP in FB) ------
-    _desiredVel  : LREAL;
-    _desiredAcc  : LREAL;
-    _deltaAcc    : LREAL;
     _posError    : LREAL;
-    _brakeVel    : LREAL;
-    _snapDist    : LREAL;
+    _jerk        : LREAL;   // jerk limit used this cycle
+    _jdt         : LREAL;   // largest acceleration change in one cycle
+    _sg          : LREAL;   // direction of the target (+1 / -1)
+    _x, _u, _w   : LREAL;   // distance, velocity, acceleration toward the target
+    _ug, _wg, _xg: LREAL;   // state after a "go" step
+    _un, _wn     : LREAL;   // state after this cycle
+    _dv, _k, _at : LREAL;   // jerk-limited ramp to a velocity
+    _q, _apMax   : LREAL;
+    _ap, _lo, _hi: LREAL;   // braking deceleration and its bisection bounds
+    _t1, _t2, _t3, _du1, _j1 : LREAL;  // stopping profile
+    _dStop       : LREAL;   // stopping distance
+    _xFeasible   : BOOL;    // the stopping profile exists for this ap
+    _xGo         : BOOL;
+    _xBisect     : BOOL;    // the strongest braking stops short: bisection ran
+    _i           : INT;
 END_VAR
 
 // -- Input validation ------------------------------------------------------
@@ -103,7 +114,9 @@ xError := FALSE;
 
 // If MaxJerk is zero or negative, disable jerk limiting by setting it very high
 // (jerk limit is effectively infinite - pure trapezoidal profile)
-IF MaxJerk <= 0.0 THEN MaxJerk := MaxAcceleration / CycleTIme; END_IF
+_jerk := MaxJerk;
+IF _jerk <= 0.0 THEN _jerk := MaxAcceleration / CycleTIme; END_IF
+_jdt := _jerk * CycleTIme;
 
 // -- Explicit seed (v4) ----------------------------------------------------
 // Caller asserts xInit=TRUE in its mode-switch state and writes CurrentPosition.
@@ -119,77 +132,132 @@ IF NOT _initialized OR xInit THEN
     RETURN; // Do not move on the initialization cycle
 END_IF
 
-// -- Step 1: Compute desired velocity --------------------------------------
 IF NOT ControlInterface THEN
 
-    // POSITION INTERFACE: compute braking-limited velocity toward target
-    // v_brake = sqrt(2 * MaxAcceleration * |error|)
-    // This is the maximum speed we can travel and still stop at the target
-    // using MaxAcceleration. Staying within this speed prevents overshoot.
+    // -- POSITION INTERFACE ------------------------------------------------
     _posError := TargetPosition - _pos;
-
-    IF ABS(_posError) < 1.0E-10 THEN
-        // Already at target (floating-point epsilon)
-        _desiredVel := 0.0;
+    IF (ABS(_posError) < 1.0E-12) AND (ABS(_vel) < 1.0E-12) AND (ABS(_acc) < 1.0E-12) THEN
+        _pos := TargetPosition; _vel := 0.0; _acc := 0.0;   // at rest on the target
     ELSE
-        // SQRT guard: argument must be >= 0 (ABS ensures this)
-        _brakeVel   := SQRT(2.0 * MaxAcceleration * ABS(_posError));
-        _brakeVel   := MIN(_brakeVel, MaxVelocity);
+        // work in the direction of the target: _x distance, _u velocity, _w acceleration
+        IF    _posError > 0.0 THEN _sg := 1.0;
+        ELSIF _posError < 0.0 THEN _sg := -1.0;
+        ELSIF _vel < 0.0      THEN _sg := -1.0;
+        ELSE                       _sg := 1.0;
+        END_IF
+        _x := _sg * _posError;
+        _u := _sg * _vel;
+        _w := _sg * _acc;
 
-        // Apply direction: positive error -> positive velocity, negative -> negative
-        IF _posError > 0.0 THEN
-            _desiredVel := _brakeVel;
+        // "go" step: jerk-limited ramp toward +MaxVelocity
+        _dv := MaxVelocity - _u;
+        _k  := (SQRT(1.0 + 8.0 * ABS(_dv) / (_jdt * CycleTIme)) - 1.0) / 2.0;
+        _at := _k * _jdt;
+        IF _dv < 0.0 THEN _at := -_at; END_IF
+        _at := LIMIT(-MaxAcceleration, _at, MaxAcceleration);
+        _wg := _w + LIMIT(-_jdt, _at - _w, _jdt);
+        _ug := MIN(MaxVelocity, _u + _wg * CycleTIme);
+        _xg := _x - _ug * CycleTIme;
+
+        // can the axis still stop before the target after the "go" step?
+        _xGo := TRUE;
+        _q   := _jerk * _ug + _wg * _wg / 2.0;
+        IF _q > 0.0 THEN
+            _ap  := MIN(MaxAcceleration, SQRT(_q));   // strongest braking
+            // stopping distance from (_ug, _wg) braking with _ap
+            _t1  := ABS(_wg + _ap) / _jerk;
+            _du1 := (_wg - _ap) / 2.0 * _t1;
+            _t2  := (_ug + _du1 - _ap * _ap / (2.0 * _jerk)) / _ap;
+            _xFeasible := (_t2 >= -1.0E-12);
+            IF _xFeasible THEN
+                _t2 := MAX(_t2, 0.0);
+                IF _wg > -_ap THEN _j1 := -_jerk; ELSE _j1 := _jerk; END_IF
+                _t3 := _ap / _jerk;
+                _dStop := _ug * _t1 + _wg * _t1 * _t1 / 2.0 + _j1 * _t1 * _t1 * _t1 / 6.0
+                        + (_ug + _du1) * _t2 - _ap * _t2 * _t2 / 2.0
+                        + _ap * _t3 * _t3 / 6.0;
+                IF _dStop > _xg THEN _xGo := FALSE; END_IF
+            END_IF
+        END_IF
+
+        IF _xGo THEN
+            _wn := _wg;
         ELSE
-            _desiredVel := -_brakeVel;
+            _q := _jerk * _u + _w * _w / 2.0;
+            IF _q <= 0.0 THEN
+                // no forward velocity left to brake: ramp the velocity to zero
+                _dv := -_u;
+                _k  := (SQRT(1.0 + 8.0 * ABS(_dv) / (_jdt * CycleTIme)) - 1.0) / 2.0;
+                _at := _k * _jdt;
+                IF _dv < 0.0 THEN _at := -_at; END_IF
+                _at := LIMIT(-MaxAcceleration, _at, MaxAcceleration);
+            ELSE
+                // brake: the deceleration _ap that stops exactly on the target.
+                // _i = 0 tries the strongest one (_apMax); if it stops short,
+                // bisection on ]0, _apMax] (a smaller _ap stops farther).
+                _apMax := MIN(MaxAcceleration, SQRT(_q));
+                _ap := _apMax; _lo := 0.0; _hi := _apMax;
+                _xBisect := FALSE;
+                FOR _i := 0 TO 30 DO
+                    _t1  := ABS(_w + _ap) / _jerk;
+                    _du1 := (_w - _ap) / 2.0 * _t1;
+                    _t2  := (_u + _du1 - _ap * _ap / (2.0 * _jerk)) / _ap;
+                    _xFeasible := (_t2 >= -1.0E-12);
+                    IF _xFeasible THEN
+                        _t2 := MAX(_t2, 0.0);
+                        IF _w > -_ap THEN _j1 := -_jerk; ELSE _j1 := _jerk; END_IF
+                        _t3 := _ap / _jerk;
+                        _dStop := _u * _t1 + _w * _t1 * _t1 / 2.0 + _j1 * _t1 * _t1 * _t1 / 6.0
+                                + (_u + _du1) * _t2 - _ap * _t2 * _t2 / 2.0
+                                + _ap * _t3 * _t3 / 6.0;
+                    END_IF
+                    IF _i = 0 THEN
+                        IF NOT _xFeasible OR (_dStop >= _x) THEN EXIT; END_IF   // brake as hard as allowed
+                        _xBisect := TRUE;
+                    ELSIF NOT _xFeasible OR (_dStop < _x) THEN
+                        _hi := _ap;
+                    ELSE
+                        _lo := _ap;
+                    END_IF
+                    _ap := (_lo + _hi) / 2.0;
+                END_FOR
+                IF _xBisect THEN _ap := _hi; ELSE _ap := _apMax; END_IF
+                // follow the braking profile: -_ap, then the ramp back to 0
+                _dv := MAX(_u, 0.0);
+                _k  := (SQRT(1.0 + 8.0 * _dv / (_jdt * CycleTIme)) - 1.0) / 2.0;
+                _at := -MIN(_ap, _k * _jdt);
+            END_IF
+            _wn := _w + LIMIT(-_jdt, _at - _w, _jdt);
+        END_IF
+
+        _un := LIMIT(-MaxVelocity, _u + _wn * CycleTIme, MaxVelocity);
+        IF (ABS(_x - _un * CycleTIme) <= _jdt * CycleTIme * CycleTIme)
+           AND (ABS(_un) <= _jdt * CycleTIme) AND (ABS(_w) <= _jdt) THEN
+            // last step: remaining error below one jerk step - snap to the target
+            _pos := TargetPosition; _vel := 0.0; _acc := 0.0;
+        ELSE
+            _acc := _sg * _wn;
+            _vel := _sg * _un;
+            _pos := _pos + _vel * CycleTIme;
         END_IF
     END_IF
 
 ELSE
 
-    // VELOCITY INTERFACE: ramp to requested velocity
-    _desiredVel := TargetVelocity;
-
-END_IF
-
-// Clamp desired velocity to configured limits
-_desiredVel := MAX(-MaxVelocity, MIN(MaxVelocity, _desiredVel));
-
-// -- Step 2: Compute desired acceleration ----------------------------------
-// Instantaneous acceleration needed to reach desired velocity in one step
-// (before applying limits)
-_desiredAcc := (_desiredVel - _vel) / CycleTIme;
-
-// Clamp to MaxAcceleration
-_desiredAcc := MAX(-MaxAcceleration, MIN(MaxAcceleration, _desiredAcc));
-
-// -- Step 3: Apply jerk limit ----------------------------------------------
-// Maximum change in acceleration per cycle = MaxJerk * dt
-_deltaAcc := _desiredAcc - _acc;
-_deltaAcc := MAX(-(MaxJerk * CycleTIme), MIN(MaxJerk * CycleTIme, _deltaAcc));
-_acc := _acc + _deltaAcc;
-
-// Re-clamp acceleration after jerk limiting (belt-and-suspenders)
-_acc := MAX(-MaxAcceleration, MIN(MaxAcceleration, _acc));
-
-// -- Step 4: Integrate acceleration -> velocity -----------------------------
-_vel := _vel + _acc * CycleTIme;
-_vel := MAX(-MaxVelocity, MIN(MaxVelocity, _vel));
-
-// -- Step 5: Integrate velocity -> position --------------------------------
-_pos := _pos + _vel * CycleTIme;
-
-// -- Step 6: Snap to target in position mode --------------------------------
-// When we are within one step distance of the target and velocity is small
-// enough to stop within one cycle, snap to exact target to avoid steady-state
-// oscillation around the target due to floating-point accumulation.
-IF NOT ControlInterface THEN
-    _snapDist := ABS(_vel) * CycleTIme; // Distance covered in one more cycle at current speed
-    IF ABS(TargetPosition - _pos) <= _snapDist
-       AND ABS(_vel) <= MaxAcceleration * CycleTIme THEN
-        _pos := TargetPosition;
-        _vel := 0.0;
-        _acc := 0.0;
+    // -- VELOCITY INTERFACE: jerk-limited ramp to TargetVelocity ------------
+    _dv := LIMIT(-MaxVelocity, TargetVelocity, MaxVelocity) - _vel;
+    _k  := (SQRT(1.0 + 8.0 * ABS(_dv) / (_jdt * CycleTIme)) - 1.0) / 2.0;
+    _at := _k * _jdt;
+    IF _dv < 0.0 THEN _at := -_at; END_IF
+    _at  := LIMIT(-MaxAcceleration, _at, MaxAcceleration);
+    _acc := _acc + LIMIT(-_jdt, _at - _acc, _jdt);
+    _un  := _vel + _acc * CycleTIme;
+    IF (ABS(_vel + _dv - _un) <= _jdt * CycleTIme) AND (ABS(_acc) <= _jdt) THEN
+        _un := _vel + _dv; _acc := 0.0;   // last step: on the target velocity
     END_IF
+    _vel := LIMIT(-MaxVelocity, _un, MaxVelocity);
+    _pos := _pos + _vel * CycleTIme;
+
 END_IF
 
 // -- Outputs ---------------------------------------------------------------

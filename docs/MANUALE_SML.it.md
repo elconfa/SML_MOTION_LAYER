@@ -88,8 +88,8 @@ Imposti `Ctrl.eCmd` al valore voluto. La colonna "DONE quando" dice quando
 | `AXIS_MOVE_VELOCITY` | velocità continua (PV) | `lrVelocity` (con **segno**), `lrAcceleration`, `lrDeceleration` | velocità raggiunta | MC_MoveVelocity |
 | `AXIS_JOG_POS` | jog positivo (tenuto) | `lrVelocity` (magnitudo) | — (moto continuo) | MC_Jog + |
 | `AXIS_JOG_NEG` | jog negativo (tenuto) | `lrVelocity` (magnitudo) | — (moto continuo) | MC_Jog − |
-| `AXIS_MOVE_CSP` | inseguimento CSP+OTG jerk-limited | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrJerk` | entro `PositionWindow` | ri-targettabile **online** |
-| `AXIS_STOP` | Halt (decelerazione controllata) | — | asse fermo | MC_Halt; in PP il movimento interrotto viene annullato (il comando successivo non lo riprende) |
+| `AXIS_MOVE_CSP` | inseguimento CSP+OTG jerk-limited | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrJerk` | traiettoria finita sul target e posizione reale entro `PositionWindow` | ri-targettabile **online** |
+| `AXIS_STOP` | Halt (decelerazione controllata) | — | asse fermo | MC_Halt; in PP il movimento interrotto viene annullato (il comando successivo non lo riprende); da CSP l'OTG rampa a 0 con `lrAcceleration`/`lrJerk`, bit di Halt spento |
 
 **Regole d'oro**
 - Per **abilitare** basta un qualsiasi comando ≠ `AXIS_NULL`/`AXIS_DISABLE`
@@ -229,7 +229,7 @@ vedi [`API_Reference.it.md`](API_Reference.it.md#stato-combinato-estate-int).
 | `xEnabled` | BOOL | drive in **OperationEnabled** (abilitato, può muovere). = `Status.OperationEnabled` |
 | `xHomed` | BOOL | homing eseguito **almeno una volta** (latch; resta TRUE fino a spegnimento / nuovo home) |
 | `xMoving` | BOOL | asse in movimento (velocità ≠ 0) |
-| `xInPosition` | BOOL | entro `Ctrl.PositionWindow` dal target (percorso CSP/OTG) |
+| `xInPosition` | BOOL | percorso CSP/OTG: traiettoria finita sul target e posizione reale entro `Ctrl.PositionWindow` |
 | `Status` | `ST_CiA402_Status` | decoder CiA402 completo — ogni bit in §5.4 |
 | `xTouchProbeDoneR` | BOOL | latch sul fronte di **salita** acquisito (valore in `TouchProbeRisingValue`) |
 | `xTouchProbeDoneF` | BOOL | latch sul fronte di **discesa** acquisito (valore in `TouchProbeFallingValue`) |

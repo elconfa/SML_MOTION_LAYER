@@ -59,7 +59,7 @@ Convenzione: **Ctrl** e **Data** le **scrivi tu** (app -> layer); **State** e **
 | `xEnabled` | BOOL | drive in OperationEnabled |
 | `xHomed` | BOOL | homing eseguito almeno una volta (latch) |
 | `xMoving` | BOOL | asse in movimento |
-| `xInPosition` | BOOL | entro PositionWindow (percorso CSP) |
+| `xInPosition` | BOOL | percorso CSP: traiettoria finita sul target, posizione reale entro PositionWindow |
 | `Status` | `ST_CiA402_Status` | decoder CiA402 completo (sotto) |
 | `xTouchProbeDoneR` | BOOL | latch fronte salita acquisito |
 | `xTouchProbeDoneF` | BOOL | latch fronte discesa acquisito |
