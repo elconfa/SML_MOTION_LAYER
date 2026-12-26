@@ -14,8 +14,8 @@ without a forced namespace**, remove the `SML.` prefixes.
 
 ## Steps
 
-1. **Reference the library**: *Library Manager -> Add library -> SML* (build it first from `../../library/`
-   if you haven't — see `../../library/README.md`).
+1. **Reference the library**: *Library Manager -> Add library -> SML* (compiled in
+   `../../binaries/`, or build it from `../../library/`).
 2. **Create the three objects** above (Add Object -> GVL / Program) and paste the `.txt` contents.
    Set `GVL_App.MAX_AXIS` to your number of axes.
 3. **Put `MAIN` in a cyclic task.** Align `GVL_AXIS.Ctrl[n].CycleTime` to the task period (for CSP/OTG).

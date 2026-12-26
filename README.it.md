@@ -20,8 +20,9 @@ motion del produttore sotto.
 ![Field record](https://img.shields.io/badge/execution%20FBs-3%20machines%20%C2%B7%206%20axes%20in%20production-success)
 ![Status](https://img.shields.io/badge/layer%20on%20top-simulation--tested-yellow)
 
-> **I sorgenti sono export testuali Structured Text (`.txt`)** da importare in un progetto CoDeSys/TwinCAT.
-> Vedi [`docs/IMPORT_CHECKLIST.it.md`](docs/IMPORT_CHECKLIST.it.md).
+> **Pre-release `v1.0.0-rc.1`.** Verificata solo contro un emulatore di drive: la `v1.0.0` aspetta le prime prove su un asse
+> vero. Librerie compilate per le due piattaforme: [`binaries/`](binaries/README.it.md). I sorgenti sono export Structured
+> Text (`.txt`): [`docs/IMPORT_CHECKLIST.it.md`](docs/IMPORT_CHECKLIST.it.md).
 
 ---
 
@@ -138,21 +139,25 @@ Elenco completo variabili: [`docs/API_Reference.it.md`](docs/API_Reference.it.md
 | `application/examples/` | `FB_AxisCycleDemo`, `PLC_APP` (la macchina a 2 assi) |
 | `application/tests/` | banchi di simulazione (emulatore CiA402) |
 | `docs/` | [riferimento API](docs/API_Reference.it.md), manuale, guida collegamento I/O, checklist, [protocollo di prova hardware](docs/HARDWARE_TEST.it.md), nota di design |
-| `binaries/` | progetti compilati CoDeSys (`codesys/`) e TwinCAT (`twincat/`) (Git LFS) |
+| `binaries/` | librerie compilate CoDeSys e TwinCAT — [README](binaries/README.it.md) |
 
 ---
 
 ## Avvio rapido
 
-1. Crea la **libreria** da `library/src/` (namespace `SML`) — vedi [`library/README.it.md`](library/README.it.md) — oppure
-   importa tutto in un progetto unico seguendo [`docs/IMPORT_CHECKLIST.it.md`](docs/IMPORT_CHECKLIST.it.md). Crea i
-   metodi/proprietà di `I_Axis` sotto `FB_AxisCtrl` da `FB_AxisCtrl_METHODS.txt`.
-2. Nell'**applicazione** referenzia la libreria e imposta `GVL_App.MAX_AXIS`.
+1. Installa la **libreria** compilata per la tua piattaforma e aggiungila al progetto: [`binaries/`](binaries/README.it.md).
+   Puoi anche crearla dai sorgenti ([`library/README.it.md`](library/README.it.md)).
+2. Crea i tre oggetti dell'[applicazione starter](application/starter/README.md) e imposta `GVL_App.MAX_AXIS`.
 3. Metti `MAIN` in un task ciclico.
 4. Mappa `GVL_AXIS.Axis[n]` sui PDO del drive — vedi [`docs/GUIDA_IO_Linking.it.md`](docs/GUIDA_IO_Linking.it.md).
 5. Comanda con `GVL_AXIS.Ctrl[n].eCmd := ...` e leggi `GVL_AXIS.State[n]` / `Info[n]`.
 
-**Provalo senza drive:** metti `Ctrl[n].xSimulation := TRUE`, o esegui uno dei banchi in `application/tests/`.
+**Provalo senza drive:** con la libreria installata, crea `FB_CiA402_Emu` e `PRG_LevelB_Test` da `application/tests/` e
+chiama `PRG_LevelB_Test` in un task da 1 ms al posto di `MAIN`. Il banco abilita un asse simulato, lo muove in CSP, in jog
+e lo ferma: alla fine `xTestPassed` è TRUE. Su CoDeSys i banchi richiedono l'accesso non qualificato alla libreria: vedi
+[`binaries/`](binaries/README.it.md).
+
+**Prima del primo movimento su un drive vero** segui il [protocollo di prova hardware](docs/HARDWARE_TEST.it.md).
 
 ---
 
@@ -188,8 +193,7 @@ In questo repository convivono due livelli con storie molto diverse alle spalle,
 - **Il livello sopra è nuovo, ed è testato in simulazione.** `FB_AxisCtrl`, il contratto `Ctrl / Data / State / Info`,
   `I_Axis`, l'array multi-asse e il livello MAPPING sono la riorganizzazione di quel codice di campo in una libreria
   riutilizzabile. Compilano in CoDeSys 3.5 e in TwinCAT 3 (build 4026) e, su entrambi, girano contro un emulatore CiA402
-  nei banchi di test con gli stessi esiti, ma non hanno ancora mosso una macchina vera. Ri-verifica con un Build dopo l'import (i sorgenti sono export `.txt`, quindi non
-  c'è ancora un binario di cui fidarsi).
+  nei banchi di test con gli stessi esiti, ma non hanno ancora mosso una macchina vera.
 - **È stata provata una sola famiglia di drive.** Le ore di campo sono su drive Delta. I costruttori differiscono su
   metodi di homing, comportamento del touch probe e scalatura: su altro hardware aspettati qualche aggiustamento, e
   per favore segnala cosa trovi.

@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-26
+
+Pre-release. Verified in simulation on CODESYS and TwinCAT (127 checks against a CiA402 emulator); no test on a real drive
+yet. `1.0.0` follows the first tests on real hardware, with [docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md).
+
 ### Migrating from 0.9
 **Rename or change in your code**
 - `GVL_AXIS.ItfSmlAxis[n]` is now `GVL_AXIS.Itf[n]` (application template: search and replace).
@@ -192,6 +197,7 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   CODESYS SP18.
 
 ### Added
+- Compiled libraries for CODESYS and TwinCAT in `binaries/`, version `0.99.1.0` (PLC libraries take only numbers).
 - `Ctrl.VelocityScale` and `Ctrl.AccelerationScale`: for drives whose velocity (0x6081, 0x60FF, 0x606C) or
   acceleration (0x6083, 0x6084) objects are not in counts/s and counts/s² (rpm, 0.1 rpm, rev/s²...). Default 0 =
   use `Ctrl.Scale`, as before. `SML_Diagnostics` has a new input `xConfigError`.

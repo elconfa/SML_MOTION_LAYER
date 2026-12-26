@@ -2,6 +2,8 @@
 
 # SML — Libreria (core riusabile)
 
+> Già compilata in [`../binaries/`](../binaries/README.it.md). Questa pagina serve per crearla dai sorgenti.
+
 Il componente **libreria** del Motion Layer: solo oggetti riusabili — **nessuna istanza, nessuna
 configurazione di macchina, nessun PROGRAM**. Impacchettalo come *CoDeSys Library* / *TwinCAT Library*,
 poi referenzialo da ogni applicazione PLC.
@@ -19,7 +21,7 @@ oggetto referenzia in codice `MAX_AXIS`, i GVL di istanza, o file applicativi.
 | Title | `SML` |
 | Subtitle | SoftMotion Light — Motion Layer CiA402 |
 | Namespace | `SML` |
-| Version | `0.9.0` (pre-1.0: FB di esecuzione collaudate in campo, livello sopra in simulazione) |
+| Version | `0.99.1.0` (= `v1.0.0-rc.1`: FB di esecuzione collaudate in campo, livello sopra in simulazione) |
 | Company / Author | *(imposta il tuo)* |
 | Licenza | GPL-3.0 (vedi [`../LICENSE`](../LICENSE)) |
 | Placeholder | lascia il default (o `SML, * (SML)`) |
@@ -111,7 +113,7 @@ non esistono come **oggetti figli**:
 ---
 
 > **Verificato** su CODESYS V3.5 SP18 Patch 3 con una build automatica headless: la libreria passa il
-> controllo con 0 errori e 0 warning, si installa come `SML, 0.9.1.0`, e `application/starter` compila
+> controllo con 0 errori e 0 warning, si installa come `SML, 0.99.1.0 (Elconfa)`, e `application/starter` compila
 > contro di essa con il prefisso `SML.` (tipi, enum, `I_Axis` e le costanti `qualified_only`
 > `SML.GVL_SML_CONST.*`).
 >
@@ -135,7 +137,7 @@ non esistono come **oggetti figli**:
 
 ## Versioning
 
-`0.9.0` riflette la distinzione descritta nel README root ("Maturità e sicurezza"): le FB di esecuzione CiA402
+La pre-release `0.99.1.0` riflette la distinzione descritta nel README root ("Maturità e sicurezza"): le FB di esecuzione CiA402
 hanno anni di uso in campo alle spalle, mentre `FB_AxisCtrl` e i livelli multi-asse e MAPPING che le avvolgono
 sono per ora testati solo in simulazione. Incrementa il minor per aggiunte, il patch per correzioni; riserva
 `1.0.0` alla prima release il cui stack completo sia stato validato su hardware. Mantieni stabile il namespace `SML` così le applicazioni non devono ri-prefissare.
