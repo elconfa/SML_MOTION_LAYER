@@ -88,6 +88,7 @@ Look up the units of these objects in the drive manual. Not every vendor uses co
 | B4 | `AXIS_ENABLE` after the stop | the axis does **not** start again | |
 | B5 | `AXIS_HOME` | `eState` 406, `Info.xHomed` TRUE, position consistent with `HomeOffset` | |
 | B6 | `AXIS_NULL`, then `AXIS_HOME` again | homing really runs again, DONE only at the end | |
+| B6a | Start a homing that needs travel, then `AXIS_STOP` halfway; `AXIS_NULL`; again with `AXIS_JOG_POS` instead of `AXIS_STOP` | the drive stops homing (bit 4 cleared), no error, `Info.xHomed` FALSE (or unchanged if a homing had already completed). Then B5 again | |
 | B7 | `AXIS_MOVE_ABS` to S, then to 0 | `eState` 506 on position, correct ramps | |
 | B8 | `AXIS_MOVE_REL` of S/4, four times (with `AXIS_NULL` in between) | final position S, no drift | |
 | B9 | `AXIS_MOVE_ABS`, `AXIS_STOP` halfway, then `AXIS_ENABLE` | stops and does **not** resume toward the old target | |

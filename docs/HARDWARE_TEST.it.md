@@ -89,6 +89,7 @@ Leggi nel manuale del drive le unità di questi oggetti. I costruttori non usano
 | B4 | `AXIS_ENABLE` dopo lo stop | l'asse **non** riparte | |
 | B5 | `AXIS_HOME` | `eState` 406, `Info.xHomed` TRUE, posizione coerente con `HomeOffset` | |
 | B6 | `AXIS_NULL`, poi di nuovo `AXIS_HOME` | l'homing si ripete davvero, DONE solo alla fine | |
+| B6a | Avvia un homing che richiede corsa, poi `AXIS_STOP` a metà; `AXIS_NULL`; di nuovo con `AXIS_JOG_POS` al posto di `AXIS_STOP` | il drive interrompe l'homing (bit 4 a zero), nessun errore, `Info.xHomed` FALSE (o invariato se un homing era già riuscito). Poi di nuovo B5 | |
 | B7 | `AXIS_MOVE_ABS` a S, poi a 0 | `eState` 506 a posizione raggiunta, rampe corrette | |
 | B8 | `AXIS_MOVE_REL` di S/4, quattro volte (con `AXIS_NULL` in mezzo) | posizione finale S, nessuna deriva | |
 | B9 | `AXIS_MOVE_ABS`, `AXIS_STOP` a metà, poi `AXIS_ENABLE` | si ferma e **non** riprende verso il vecchio target | |

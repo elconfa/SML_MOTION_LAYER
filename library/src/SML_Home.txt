@@ -17,6 +17,8 @@
    State flow:
      0 Idle -> 10 Mode Switch -> 20 Homing -> 30 Done -> 40 Handshake -> 0
                                          -> 999 Error
+     10/20 -> 0 when xExecute drops (command withdrawn): homing interrupted,
+     neither done nor in error.
 
    Stall watchdog (state 20): if position doesn't change for
    tStallTimeout, the homing sequence is aborted.
@@ -85,7 +87,8 @@ CASE iState OF
         // Re-enable operation only when drive confirms mode 6 is active
         Axis.ControlWord.3 := (Axis.Modes_of_operation_display = 6);
 
-        IF Axis.StatusWord.3 OR NOT xEnable OR tonMode.Q THEN
+        IF Axis.StatusWord.3 OR NOT xEnable OR tonMode.Q OR NOT xExecute THEN
+            // NOT xExecute: command withdrawn during the mode switch -> back to idle, no error
             IF xEnable AND NOT Axis.StatusWord.3 THEN
                 // leave the drive as before the mode switch: Operation Enabled in the
                 // mode it shows (CSP: hold the actual position, it follows the target at once)
@@ -96,7 +99,11 @@ CASE iState OF
                 Axis.ControlWord.3 := TRUE;
             END_IF
             tonMode(IN := FALSE);
-            iState := 999;
+            IF xExecute OR Axis.StatusWord.3 OR NOT xEnable THEN   // fault, abort or timeout
+                iState := 999;
+            ELSE
+                iState := 0;
+            END_IF
         ELSIF Axis.StatusWord.2 AND Axis.ControlWord.3 THEN
             // OperationEnabled confirmed in Homing mode
             tonMode(IN := FALSE);
@@ -119,11 +126,20 @@ CASE iState OF
             // Drive fault or operator abort
             tonStall.IN := FALSE;
             iState := 999;
+        ELSIF NOT xExecute THEN
+            // Command withdrawn (another command, AXIS_STOP, AXIS_NULL): interrupt the
+            // homing (bit 4 1->0) and return to idle, not done and not in error. Holding
+            // bit 4 here would fake a rising edge for the next mode (PP new setpoint) and
+            // take the next mode's bits 10/12 for "homing attained".
+            tonStall.IN := FALSE;
+            Axis.ControlWord.4 := FALSE;
+            iState := 0;
         ELSIF tonStall.Q THEN
             // Axis hasn't moved for tStallTimeout -> stalled or misconfigured
             tonStall.IN := FALSE;
             iState := 999;
         ELSIF Axis.StatusWord.10 AND Axis.StatusWord.12
+              AND (Axis.Modes_of_operation_display = 6)   // bits 10/12 mean homing only in HM
               AND (xStarted OR (xSent AND Axis.Position_Actual_Value = diHomeOffset)) THEN
             // Target Reached (bit 10) AND Home Attained (bit 12) = success, but only for THIS
             // homing: bit 12 stays set from a previous homing until the drive starts the new

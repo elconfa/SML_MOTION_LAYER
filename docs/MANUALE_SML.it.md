@@ -82,7 +82,7 @@ Imposti `Ctrl.eCmd` al valore voluto. La colonna "DONE quando" dice quando
 | `AXIS_ENABLE` | abilita il drive (Power on) | — | `Info.xEnabled` | equivale a MC_Power |
 | `AXIS_DISABLE` | disabilita il drive | — | drive non abilitato | Shutdown CiA402 |
 | `AXIS_RESET` | reset fault (drive + FB) | — | fault sparito | equivale a MC_Reset; non abilita: dopo un errore del drive/di Power il drive resta disabilitato fino ad `AXIS_ENABLE` |
-| `AXIS_HOME` | homing | `HomeOffset` (in Ctrl) | homing completato | MC_Home |
+| `AXIS_HOME` | homing | `HomeOffset` (in Ctrl) | homing completato | MC_Home; tenerlo fino a DONE: lasciato prima (altro comando, `AXIS_NULL`), l'homing si interrompe, senza errore, e `Info.xHomed` non cambia |
 | `AXIS_MOVE_ABS` | move assoluto (PP) | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrDeceleration` | target raggiunto | MC_MoveAbsolute |
 | `AXIS_MOVE_REL` | move relativo (PP) | come sopra (`lrTargetPosition` = distanza) | target raggiunto | MC_MoveRelative; inviato come assoluto: dal target precedente se quel move è finito, altrimenti dalla posizione attuale |
 | `AXIS_MOVE_VELOCITY` | velocità continua (PV) | `lrVelocity` (con **segno**), `lrAcceleration`, `lrDeceleration` | velocità raggiunta | MC_MoveVelocity |
@@ -533,7 +533,7 @@ END_IF
 | `DIAG_QUICK_STOP` | 12 | drive | QuickStop attivo (StatusWord bit 5 = 0) | qualsiasi |
 | `DIAG_FOLLOWING_ERROR` | 13 | drive | StatusWord bit 13 (errore di inseguimento) | move/CSP |
 | `DIAG_POWER_ERROR` | 20 | FB | errore sequenza abilitazione (`SML_Power`) | `AXIS_ENABLE` |
-| `DIAG_HOME_ERROR` | 21 | FB | errore homing (`SML_Home`: stallo/timeout/abort) | `AXIS_HOME` |
+| `DIAG_HOME_ERROR` | 21 | FB | errore homing (`SML_Home`: stallo, timeout del cambio modo, guasto del drive o abilitazione persa) | `AXIS_HOME` |
 | `DIAG_MOVE_ERROR` | 22 | FB | errore move PP (`SML_ProfilePosition`) | `AXIS_MOVE_ABS/REL` |
 | `DIAG_VEL_ERROR` | 23 | FB | errore velocità (`SML_ProfileVelocity`) | `AXIS_MOVE_VELOCITY` |
 | `DIAG_JOG_ERROR` | 24 | FB | errore jog (`SML_ProfileVelocity_Jog`) | `AXIS_JOG_POS/NEG` |

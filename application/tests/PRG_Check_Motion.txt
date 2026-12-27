@@ -2,7 +2,7 @@
    PRG_Check_Motion - regression checks: homing, PP, PV, jog, stop,
    command changes
 
-   Fifteen independent axes (FB_AxisCtrl + FB_CiA402_Emu) in parallel,
+   Nineteen independent axes (FB_AxisCtrl + FB_CiA402_Emu) in parallel,
    one case each, on the shared cycle counter n (Scale 1: units = counts).
    Every chk* variable must end TRUE.
 
@@ -28,19 +28,26 @@
     15  MOVE_VELOCITY +50, following error, MOVE_ABS 200, RESET, MOVE_ABS 200
                                                  chkErrLatched (error kept after the command
                                                  change, MOVE_ABS not executed), chkErrAfterReset
+    16  HOME, JOG_POS during the homing, ENABLE  chkHomeAbortJog (not homed, no error)
+    17  HOME, MOVE_ABS 50 during the homing      chkHomeAbortMove (the move runs, not homed)
+    18  HOME, STOP during the homing             chkHomeAbortStop (STOP done, not homed)
+    19  HOME, JOG_POS during the mode switch     chkHomeAbortSwitch (the jog runs past the
+                                                 2 s mode timeout, no error)
+                                                 chkHomeAbortNoErr: 16-19 still without error
+                                                 at the end (past the 10 s stall timeout)
 
    Development test bench, not part of the library.
    ============================================================ *)
 
 PROGRAM PRG_Check_Motion
 VAR
-    Axis  : ARRAY[1..15] OF OpenSML_Axis;
-    Ctrl  : ARRAY[1..15] OF ST_AXIS_CTRL;
-    Data  : ARRAY[1..15] OF ST_MOVE_DATA;
-    State : ARRAY[1..15] OF ST_AXIS_STATE;
-    Info  : ARRAY[1..15] OF ST_AXIS_INFO;
-    Ax    : ARRAY[1..15] OF FB_AxisCtrl;
-    Emu   : ARRAY[1..15] OF FB_CiA402_Emu;
+    Axis  : ARRAY[1..19] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..19] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..19] OF ST_MOVE_DATA;
+    State : ARRAY[1..19] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..19] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..19] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..19] OF FB_CiA402_Emu;
     i     : INT;
     n     : UDINT;
     tStart : TIME;
@@ -81,13 +88,18 @@ VAR
     chkErrLatched      : BOOL;
     chkErrAfterReset   : BOOL;
     lrPos15            : LREAL;
+    chkHomeAbortJog    : BOOL;
+    chkHomeAbortMove   : BOOL;
+    chkHomeAbortStop   : BOOL;
+    chkHomeAbortSwitch : BOOL;
+    chkHomeAbortNoErr  : BOOL;
 
     xTestDone : BOOL;
 END_VAR
 
 IF n = 0 THEN
     tStart := TIME();
-    FOR i := 1 TO 15 DO
+    FOR i := 1 TO 19 DO
         Ctrl[i].xSimulation    := FALSE;
         Ctrl[i].Scale          := 1.0;
         Ctrl[i].CycleTime      := 0.001;
@@ -103,7 +115,7 @@ IF n = 0 THEN
 END_IF
 IF NOT xTestDone THEN n := n + 1; END_IF
 IF n = 1 THEN
-    FOR i := 1 TO 15 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
+    FOR i := 1 TO 19 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
 END_IF
 
 // -- 1: homing with offset --------------------------------------
@@ -264,10 +276,40 @@ IF n = 2450 THEN
                         AND (Info[15].lrActualPosition = 200.0);
 END_IF
 
-IF (n >= 2500) AND xStallResolved THEN xTestDone := TRUE; END_IF
+// -- 16-19: homing interrupted by another command ---------------
+IF n = 200 THEN
+    FOR i := 16 TO 19 DO Ctrl[i].eCmd := AXIS_HOME; END_FOR
+END_IF
+IF n = 201 THEN Ctrl[19].eCmd := AXIS_JOG_POS; END_IF
+IF n = 240 THEN
+    Ctrl[16].eCmd := AXIS_JOG_POS;
+    Data[17].lrTargetPosition := 50.0; Ctrl[17].eCmd := AXIS_MOVE_ABS;
+    Ctrl[18].eCmd := AXIS_STOP;
+END_IF
+IF n = 500 THEN Ctrl[16].eCmd := AXIS_ENABLE; END_IF
+IF n = 800 THEN
+    chkHomeAbortJog  := NOT Info[16].xHomed AND NOT State[16].xError AND (Emu[16].lrVelocity = 0.0)
+                        AND (Emu[16].nHomings = 1);
+    chkHomeAbortStop := (State[18].eCmdActive = AXIS_STOP) AND State[18].xDone AND NOT State[18].xError
+                        AND NOT Info[18].xHomed AND (Emu[18].lrVelocity = 0.0);
+END_IF
+IF n = 1500 THEN
+    chkHomeAbortMove := (State[17].eCmdActive = AXIS_MOVE_ABS) AND State[17].xDone AND NOT State[17].xError
+                        AND NOT Info[17].xHomed AND (Info[17].lrActualPosition = 50.0);
+END_IF
+IF n = 2300 THEN
+    chkHomeAbortSwitch := (Emu[19].lrVelocity = 200.0) AND NOT State[19].xError AND NOT Info[19].xHomed;
+    Ctrl[19].eCmd := AXIS_ENABLE;
+END_IF
+
+IF (n >= 2500) AND xStallResolved THEN
+    xTestDone := TRUE;
+    chkHomeAbortNoErr := NOT State[16].xError AND NOT State[17].xError AND NOT State[18].xError
+                         AND NOT State[19].xError;
+END_IF
 
 // -- axes and drives -------------------------------------------
-FOR i := 1 TO 15 DO
+FOR i := 1 TO 19 DO
     Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
     Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
 END_FOR

@@ -82,7 +82,7 @@ Set `Ctrl.eCmd` to the value you want. The "DONE when" column tells you when
 | `AXIS_ENABLE` | enable the drive (Power on) | — | `Info.xEnabled` | equivalent to MC_Power |
 | `AXIS_DISABLE` | disable the drive | — | drive not enabled | CiA402 Shutdown |
 | `AXIS_RESET` | fault reset (drive + FB) | — | fault cleared | equivalent to MC_Reset; does not enable: after a drive/power error the drive stays disabled until `AXIS_ENABLE` |
-| `AXIS_HOME` | homing | `HomeOffset` (in Ctrl) | homing complete | MC_Home |
+| `AXIS_HOME` | homing | `HomeOffset` (in Ctrl) | homing complete | MC_Home; hold it until DONE: released earlier (another command, `AXIS_NULL`), the homing is interrupted, no error, `Info.xHomed` unchanged |
 | `AXIS_MOVE_ABS` | absolute move (PP) | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrDeceleration` | target reached | MC_MoveAbsolute |
 | `AXIS_MOVE_REL` | relative move (PP) | as above (`lrTargetPosition` = distance) | target reached | MC_MoveRelative; sent as absolute: from the previous target if that move completed, otherwise from the actual position |
 | `AXIS_MOVE_VELOCITY` | continuous velocity (PV) | `lrVelocity` (**signed**), `lrAcceleration`, `lrDeceleration` | velocity reached | MC_MoveVelocity |
@@ -529,7 +529,7 @@ END_IF
 | `DIAG_QUICK_STOP` | 12 | drive | QuickStop active (StatusWord bit 5 = 0) | any |
 | `DIAG_FOLLOWING_ERROR` | 13 | drive | StatusWord bit 13 (following error) | move/CSP |
 | `DIAG_POWER_ERROR` | 20 | FB | enable sequence error (`SML_Power`) | `AXIS_ENABLE` |
-| `DIAG_HOME_ERROR` | 21 | FB | homing error (`SML_Home`: stall/timeout/abort) | `AXIS_HOME` |
+| `DIAG_HOME_ERROR` | 21 | FB | homing error (`SML_Home`: stall, mode-switch timeout, drive fault or enable lost) | `AXIS_HOME` |
 | `DIAG_MOVE_ERROR` | 22 | FB | PP move error (`SML_ProfilePosition`) | `AXIS_MOVE_ABS/REL` |
 | `DIAG_VEL_ERROR` | 23 | FB | velocity error (`SML_ProfileVelocity`) | `AXIS_MOVE_VELOCITY` |
 | `DIAG_JOG_ERROR` | 24 | FB | jog error (`SML_ProfileVelocity_Jog`) | `AXIS_JOG_POS/NEG` |

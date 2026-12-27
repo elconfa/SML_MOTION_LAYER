@@ -5,6 +5,18 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 
 ## [Unreleased]
 
+### Fixed
+- `SML_Home`: **false home.** A homing interrupted by another command (`AXIS_JOG_*`, `AXIS_MOVE_*`, `AXIS_STOP`)
+  kept Start Homing (bit 4) set and accepted bits 10 and 12 of the next mode as "homing attained": after a jog
+  `Info.xHomed` became TRUE with no reference. The held bit 4 also blocked the setpoint of a following
+  `AXIS_MOVE_ABS` (no rising edge), and `AXIS_STOP` ended in a homing error 10 s later. Withdrawing the command
+  during a homing, or during its mode switch, now interrupts it (bit 4 cleared, drive left in Operation Enabled):
+  not done, not in error. DONE also needs the drive to show the homing mode (6).
+
+### Changed (behavior)
+- `AXIS_HOME` is a level command, like the others: release it (another command, `AXIS_NULL`) before the drive
+  reports homing attained and the homing is interrupted, without error, and `Info.xHomed` keeps its previous value.
+
 ## [1.0.0-rc.1] - 2026-12-26
 
 Pre-release. Verified in simulation on CODESYS and TwinCAT (127 checks against a CiA402 emulator); no test on a real drive
