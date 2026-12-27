@@ -17,7 +17,7 @@ Convention: **Ctrl** and **Data** are **written by you** (app -> layer); **State
 | `eCmd` | `E_AXIS_CTRL` | AXIS_NULL | **the command** (see eCmd table below) |
 | `xEmergencyStop` | BOOL | TRUE | **TRUE = run**, FALSE = quick-stop (CiA402 bit 2). Keep it TRUE. After the release the axis waits for `eCmd` to change |
 | `xSimulation` | BOOL | FALSE | mirror Target -> Actual (test without a drive) |
-| `Scale` | LREAL | 4096.0 | counts per user unit (**> 0**) |
+| `Scale` | LREAL | 4096.0 | counts per user unit (**> 0**; 0 or negative = `DIAG_CONFIG_ERROR`) |
 | `CycleTime` | LREAL | 0.001 | task period [s] — must match (OTG/CSP) |
 | `PositionWindow` | LREAL | 0.01 | "in position" deadband [units] (CSP) |
 | `HomeOffset` | DINT | 0 | homing offset [encoder counts -> 0x607C] |
@@ -27,6 +27,9 @@ Convention: **Ctrl** and **Data** are **written by you** (app -> layer); **State
 | `StandstillVelocity` | LREAL | 0.01 | at-rest threshold on the actual velocity [units/s] (`Info.xMoving`) |
 | `VelocityScale` | LREAL | 0 | drive velocity units per unit/s (0x6081, 0x60FF, 0x606C); 0 = use `Scale`; negative = `DIAG_CONFIG_ERROR` |
 | `AccelerationScale` | LREAL | 0 | drive acceleration units per unit/s² (0x6083, 0x6084); 0 = use `Scale`; negative = `DIAG_CONFIG_ERROR` |
+| `EnableTimeout` | TIME | 0 | max time per CiA402 enable transition (`SML_Power`); 0 = 500 ms |
+| `ModeTimeout` | TIME | 0 | max time for the drive to show a new mode of operation; 0 = 2 s |
+| `HomeStallTimeout` | TIME | 0 | homing error when the position does not change for this time; 0 = 10 s |
 
 ### `GVL_AXIS.Data[n]` — motion setpoints (user units)
 | Variable | Type | Default | Meaning |
@@ -185,7 +188,7 @@ For application logic you usually just read `State[n].eProgress` (already the un
 | `DIAG_JOG_ERROR` | 24 | FB | `SML_ProfileVelocity_Jog` | `AXIS_JOG_POS/NEG` |
 | `DIAG_TOUCHPROBE_ERROR` | 25 | FB | `SML_TouchProbe` (does not stop motion) | TouchProbe |
 | `DIAG_OTG_ERROR` | 26 | FB | `FB_S7RTT_OTG` (limits/CycleTime) | `AXIS_MOVE_CSP` |
-| `DIAG_CONFIG_ERROR` | 27 | FB | negative `Scale` / `VelocityScale` / `AccelerationScale` (clears when corrected) | any |
+| `DIAG_CONFIG_ERROR` | 27 | FB | `Scale` 0 or negative, negative `VelocityScale` / `AccelerationScale`, `eCmd` outside `E_AXIS_CTRL` (clears when corrected) | any |
 
 Ranges: **1..9** warning (motion continues) · **10..19** drive fault · **20..29** FB fault.
 Reset with `AXIS_RESET`.

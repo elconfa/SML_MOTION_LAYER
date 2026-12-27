@@ -22,6 +22,7 @@ VAR_INPUT
     udiProfileAcceleration : UDINT;  // Acceleration [drive accel units]
     udiProfileDeceleration : UDINT;  // Deceleration [drive accel units]
     diStandstillVelocity   : DINT := 10; // |Velocity_Actual_Value| at or below = at rest [drive velocity units]
+    tModeTimeOut  : TIME := T#2S;   // max time for the drive to show PV
 END_VAR
 VAR_OUTPUT
     xMoving     : BOOL; // TRUE when axis velocity <> 0 in either direction
@@ -32,7 +33,6 @@ END_VAR
 VAR
     iState        : INT;
     tonMode       : TON;            // mode-switch timeout
-    tModeTimeOut  : TIME := T#2S;   // max time for the drive to show PV
 END_VAR
 
 // -- xMoving: actual velocity (0x606C) in either direction ------------------
@@ -80,7 +80,9 @@ CASE iState OF
         Axis.Modes_of_operation := 3;
         Axis.ControlWord.3 := (Axis.Modes_of_operation_display = 3);
 
-        IF Axis.StatusWord.3 OR NOT xEnable OR tonMode.Q THEN
+        IF Axis.StatusWord.3 OR NOT xEnable OR tonMode.Q OR NOT xExecute THEN
+            // NOT xExecute: command withdrawn during the mode switch -> back to idle, no
+            // error, and no setpoint for it; the next command's FB takes the drive over
             IF xEnable AND NOT Axis.StatusWord.3 THEN
                 // leave the drive as before the mode switch: Operation Enabled in the
                 // mode it shows (CSP: hold the actual position, it follows the target at once)
@@ -91,7 +93,11 @@ CASE iState OF
                 Axis.ControlWord.3 := TRUE;
             END_IF
             tonMode(IN := FALSE);
-            iState := 999;
+            IF xExecute OR Axis.StatusWord.3 OR NOT xEnable THEN   // fault, abort or timeout
+                iState := 999;
+            ELSE
+                iState := 0;
+            END_IF
         ELSIF Axis.StatusWord.2 AND Axis.ControlWord.3 THEN
             // OperationEnabled in PV mode - zero velocity on entry
             Axis.Target_Velocity := 0;

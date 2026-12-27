@@ -320,7 +320,7 @@ A touch-probe error goes into the **diagnostics** and into `Info.xTouchProbeErro
 |---|---|---|
 | `xEmergencyStop` | TRUE | **TRUE = run**, FALSE = quick-stop (CiA402 bit 2). Keep it TRUE to operate |
 | `xSimulation` | FALSE | mirror `Target → Actual` (test without a drive) |
-| `Scale` | 4096.0 | counts per user unit. **> 0**. To invert the axis use the drive polarity (0x607E), not a negative scale |
+| `Scale` | 4096.0 | counts per user unit. **> 0** (0 = configuration error). To invert the axis use the drive polarity (0x607E), not a negative scale |
 | `VelocityScale` | 0 | drive velocity units per unit/s, for drives whose velocity is not in counts/s (rpm, 0.1 rpm…). **0 = use `Scale`** |
 | `AccelerationScale` | 0 | drive acceleration units per unit/s², same rule. **0 = use `Scale`** |
 | `CycleTime` | 0.001 | task period [s]. Must match (for the OTG) |
@@ -328,6 +328,9 @@ A touch-probe error goes into the **diagnostics** and into `Info.xTouchProbeErro
 | `StandstillVelocity` | 0.01 | [units/s] at or below this actual velocity the axis is at rest (`Info.xMoving`). Set it just above the velocity noise of the drive at standstill |
 | `HomeOffset` | 0 | homing offset [encoder counts → 0x607C] |
 | `xTouchProbe*` | FALSE | touch-probe control (see 6) |
+| `EnableTimeout` | 0 | max time per enable transition. **0 = 500 ms**. Raise it for drives that need longer to enable (for example steppers with a phase search) |
+| `ModeTimeout` | 0 | max time for the drive to show a new mode. **0 = 2 s** |
+| `HomeStallTimeout` | 0 | homing error when the position does not change for this time. **0 = 10 s**. Raise it for homing methods with long pauses |
 
 Configuration example (one-time, typically at startup):
 ```pascal
@@ -536,7 +539,7 @@ END_IF
 | `DIAG_JOG_ERROR` | 24 | FB | jog error (`SML_ProfileVelocity_Jog`) | `AXIS_JOG_POS/NEG` |
 | `DIAG_TOUCHPROBE_ERROR` | 25 | FB | TouchProbe error (does **not** stop motion) | TouchProbe |
 | `DIAG_OTG_ERROR` | 26 | FB | invalid OTG constraints (limits / `CycleTime`) | `AXIS_MOVE_CSP` |
-| `DIAG_CONFIG_ERROR` | 27 | FB | negative `Scale` / `VelocityScale` / `AccelerationScale`; clears when corrected, no `AXIS_RESET` | any |
+| `DIAG_CONFIG_ERROR` | 27 | FB | `Scale` 0 or negative, negative `VelocityScale` / `AccelerationScale`, `eCmd` outside `E_AXIS_CTRL` (treated as `AXIS_NULL`); clears when corrected, no `AXIS_RESET` | any |
 
 Ranges: **0** ok · **1..9** warning (motion continues) · **10..19** drive fault ·
 **20..29** leaf-FB fault. Reset: **`AXIS_RESET`** (clears both the drive and the leaf FBs).

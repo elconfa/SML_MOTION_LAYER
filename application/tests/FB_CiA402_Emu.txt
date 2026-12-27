@@ -349,7 +349,7 @@ ELSE
                     lrVelocity := 0.0;
                 END_IF
             END_IF
-            xSw10 := NOT xHoming AND (ABS(lrVelocity) < 0.5);
+            xSw10 := (NOT xHoming OR xHalt) AND (ABS(lrVelocity) < 0.5);   // Halt: standstill
             xSw12 := xHomed;
 
     ELSE

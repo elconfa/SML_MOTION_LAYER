@@ -29,6 +29,7 @@ END_VAR
 VAR_INPUT
     xExecute       : BOOL;           // Level/edge: request drive enable; drop to disable
     xEmergencyStop : BOOL := TRUE;   // TRUE = normal run, FALSE = quick-stop (CiA402 bit 2)
+    tTimeOut       : TIME := T#500MS; // Max time allowed per CiA402 state transition
 END_VAR
 VAR_OUTPUT
     xDone  : BOOL; // Drive in OperationEnabled state, ready for motion FBs
@@ -38,7 +39,6 @@ END_VAR
 VAR
     iState     : INT;
     tonTimeout : TON;
-    tTimeOut   : TIME := T#500MS; // Max time allowed per CiA402 state transition
 END_VAR
 
 // -- Quick-Stop line - written every scan regardless of state --------------

@@ -322,7 +322,7 @@ Un errore TouchProbe va nella **diagnostica** e in `Info.xTouchProbeError`, ma
 |---|---|---|
 | `xEmergencyStop` | TRUE | **TRUE = marcia**, FALSE = quick-stop (CiA402 bit 2). Tienilo TRUE per funzionare |
 | `xSimulation` | FALSE | specchia `Target → Actual` (test senza drive) |
-| `Scale` | 4096.0 | counts per unità utente. **> 0**. Per invertire l'asse usa la polarità del drive (0x607E), non una scala negativa |
+| `Scale` | 4096.0 | counts per unità utente. **> 0** (0 = errore di configurazione). Per invertire l'asse usa la polarità del drive (0x607E), non una scala negativa |
 | `VelocityScale` | 0 | unità di velocità del drive per unità/s, per i drive la cui velocità non è in counts/s (giri/min, 0,1 giri/min…). **0 = usa `Scale`** |
 | `AccelerationScale` | 0 | unità di accelerazione del drive per unità/s², stessa regola. **0 = usa `Scale`** |
 | `CycleTime` | 0.001 | periodo del task [s]. Deve combaciare (per l'OTG) |
@@ -330,6 +330,9 @@ Un errore TouchProbe va nella **diagnostica** e in `Info.xTouchProbeError`, ma
 | `StandstillVelocity` | 0.01 | [unità/s] a questa velocità reale o sotto l'asse è fermo (`Info.xMoving`). Mettila appena sopra il rumore di velocità del drive da fermo |
 | `HomeOffset` | 0 | offset homing [encoder counts → 0x607C] |
 | `xTouchProbe*` | FALSE | controllo TouchProbe (vedi 6) |
+| `EnableTimeout` | 0 | tempo massimo per ogni transizione dell'abilitazione. **0 = 500 ms**. Alzalo per i drive che impiegano di più ad abilitarsi (per esempio stepper con ricerca di fase) |
+| `ModeTimeout` | 0 | tempo massimo perché il drive mostri un nuovo modo. **0 = 2 s** |
+| `HomeStallTimeout` | 0 | errore di homing se la posizione non cambia per questo tempo. **0 = 10 s**. Alzalo per metodi di homing con pause lunghe |
 
 Esempio di configurazione (una-tantum, tipicamente all'avvio):
 ```pascal
@@ -540,7 +543,7 @@ END_IF
 | `DIAG_JOG_ERROR` | 24 | FB | errore jog (`SML_ProfileVelocity_Jog`) | `AXIS_JOG_POS/NEG` |
 | `DIAG_TOUCHPROBE_ERROR` | 25 | FB | errore TouchProbe (**non** ferma il moto) | TouchProbe |
 | `DIAG_OTG_ERROR` | 26 | FB | vincoli OTG non validi (limiti / `CycleTime`) | `AXIS_MOVE_CSP` |
-| `DIAG_CONFIG_ERROR` | 27 | FB | `Scale` / `VelocityScale` / `AccelerationScale` negativa; sparisce quando la correggi, senza `AXIS_RESET` | qualsiasi |
+| `DIAG_CONFIG_ERROR` | 27 | FB | `Scale` a 0 o negativa, `VelocityScale` / `AccelerationScale` negativa, `eCmd` fuori da `E_AXIS_CTRL` (vale come `AXIS_NULL`); sparisce quando la correggi, senza `AXIS_RESET` | qualsiasi |
 
 Fasce: **0** ok · **1..9** warning (il moto continua) · **10..19** fault del drive ·
 **20..29** fault di un FB foglia. Reset: **`AXIS_RESET`** (pulisce sia il drive sia gli FB foglia).

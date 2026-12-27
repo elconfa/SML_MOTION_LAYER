@@ -17,7 +17,7 @@ Convenzione: **Ctrl** e **Data** le **scrivi tu** (app -> layer); **State** e **
 | `eCmd` | `E_AXIS_CTRL` | AXIS_NULL | **il comando** (vedi tabella eCmd sotto) |
 | `xEmergencyStop` | BOOL | TRUE | **TRUE = marcia**, FALSE = quick-stop (CiA402 bit 2). Tienilo TRUE. Dopo il rilascio l'asse aspetta che `eCmd` cambi |
 | `xSimulation` | BOOL | FALSE | specchia Target -> Actual (test senza drive) |
-| `Scale` | LREAL | 4096.0 | counts per unita' utente (**> 0**) |
+| `Scale` | LREAL | 4096.0 | counts per unita' utente (**> 0**; 0 o negativa = `DIAG_CONFIG_ERROR`) |
 | `CycleTime` | LREAL | 0.001 | periodo task [s] — deve combaciare (OTG/CSP) |
 | `PositionWindow` | LREAL | 0.01 | deadband "in posizione" [unita'] (CSP) |
 | `HomeOffset` | DINT | 0 | offset homing [encoder counts -> 0x607C] |
@@ -27,6 +27,9 @@ Convenzione: **Ctrl** e **Data** le **scrivi tu** (app -> layer); **State** e **
 | `StandstillVelocity` | LREAL | 0.01 | soglia di fermo sulla velocità reale [unità/s] (`Info.xMoving`) |
 | `VelocityScale` | LREAL | 0 | unità di velocità del drive per unità/s (0x6081, 0x60FF, 0x606C); 0 = usa `Scale`; negativa = `DIAG_CONFIG_ERROR` |
 | `AccelerationScale` | LREAL | 0 | unità di accelerazione del drive per unità/s² (0x6083, 0x6084); 0 = usa `Scale`; negativa = `DIAG_CONFIG_ERROR` |
+| `EnableTimeout` | TIME | 0 | tempo massimo per ogni transizione CiA402 dell'abilitazione (`SML_Power`); 0 = 500 ms |
+| `ModeTimeout` | TIME | 0 | tempo massimo perché il drive mostri un nuovo modo operativo; 0 = 2 s |
+| `HomeStallTimeout` | TIME | 0 | errore di homing se la posizione non cambia per questo tempo; 0 = 10 s |
 
 ### `GVL_AXIS.Data[n]` — setpoint di moto (unita' utente)
 | Variabile | Tipo | Default | Significato |
@@ -186,7 +189,7 @@ Il **TouchProbe** è ortogonale: un suo errore **non** setta `xError`; leggi
 | `DIAG_JOG_ERROR` | 24 | FB | `SML_ProfileVelocity_Jog` | `AXIS_JOG_POS/NEG` |
 | `DIAG_TOUCHPROBE_ERROR` | 25 | FB | `SML_TouchProbe` (non ferma il moto) | TouchProbe |
 | `DIAG_OTG_ERROR` | 26 | FB | `FB_S7RTT_OTG` (limiti/CycleTime) | `AXIS_MOVE_CSP` |
-| `DIAG_CONFIG_ERROR` | 27 | FB | `Scale` / `VelocityScale` / `AccelerationScale` negativa (sparisce quando la correggi) | qualsiasi |
+| `DIAG_CONFIG_ERROR` | 27 | FB | `Scale` a 0 o negativa, `VelocityScale` / `AccelerationScale` negativa, `eCmd` fuori da `E_AXIS_CTRL` (sparisce quando la correggi) | qualsiasi |
 
 Fasce: **1..9** warning (moto continua) · **10..19** fault drive · **20..29** fault FB.
 Reset con `AXIS_RESET`.

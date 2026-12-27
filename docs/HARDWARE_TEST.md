@@ -21,6 +21,7 @@ this protocol the library is verified only against a CiA402 emulator.
 | `Scale` / `VelocityScale` / `AccelerationScale` | |
 | Homing method (0x6098) | |
 | Stop options (0x605A, 0x605B, 0x605C) | |
+| `EnableTimeout` / `ModeTimeout` / `HomeStallTimeout` (0 = default), time the drive takes to enable | |
 
 ## 2. Preparation, without power
 

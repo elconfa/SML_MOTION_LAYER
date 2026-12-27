@@ -24,6 +24,17 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `FB_AxisCtrl`: a negative `Data.lrAcceleration` or `Data.lrDeceleration` reached the drive as a huge UDINT
   (-1000 became 4294966296 in 0x6083/0x6084), with no error: the move ran at the drive's maximum. The sign is now
   ignored.
+- `SML_ProfilePosition`, `SML_ProfileVelocity`, `SML_ProfileVelocity_Jog`: a command withdrawn during the mode
+  switch kept the FB switching the drive to its mode, against the next command's FB, until the drive showed it;
+  in PP the withdrawn move could still be sent and executed. Now the FB returns to idle at once, without error and
+  without a setpoint, and leaves the drive Operation Enabled in the mode it shows (as `SML_Home`). Fast command
+  changes no longer bounce the drive between two modes.
+- `FB_AxisCtrl`: an `eCmd` outside `E_AXIS_CTRL` (a bus master can write any number) enabled the drive, with no
+  error. It now counts as `AXIS_NULL` and is a configuration error (`DIAG_CONFIG_ERROR`).
+- `SML_Diagnostics`: the text of `DIAG_POWER_ERROR` said "timed out" also for a fault during the enable; the texts
+  of the power, configuration and homing errors now name all their causes.
+- `FB_CiA402_Emu` (test bench): with Halt during a homing, bit 10 now rises at standstill, as the header says.
+- `FB_AxisCtrl`: internal variables `_eCmdOld` and `_xActiveFault`, written but never read, removed.
 - `PLC_APP` (example): axis 2 never returned to 0. Its return was a second `AXIS_MOVE_ABS` without `AXIS_NULL` in
   between, which is not executed (and reports DONE for the previous target). Axis 2 now goes through `AXIS_NULL`
   before each move, and the forward move waits for the previous return to complete.
@@ -31,11 +42,20 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   falling capture: the measurement could use a stale value. It now waits for `Info.xTouchProbeDoneR` and
   `Info.xTouchProbeDoneF`.
 
+### Added
+- `Ctrl.EnableTimeout`, `Ctrl.ModeTimeout`, `Ctrl.HomeStallTimeout` (TIME, 0 = the previous fixed values: 500 ms,
+  2 s, 10 s): for drives that take longer to enable (steppers with a phase search) or to switch mode, and for
+  homing methods with long pauses. They are at the end of `ST_AXIS_CTRL`: the bus offsets of the other fields do not
+  change, and the block still fits `MAP_SIZE_CTRL` (128 bytes). `SML_Home` has the new input `tModeTimeOut`;
+  `tTimeOut` of `SML_Power` and `tModeTimeOut` of the PP/PV/jog FBs are now inputs.
+
 ### Changed (behavior)
 - `AXIS_HOME` is a level command, like the others: release it (another command, `AXIS_NULL`) before the drive
   reports homing attained and the homing is interrupted, without error, and `Info.xHomed` keeps its previous value.
 - The sign of `lrAcceleration`, `lrDeceleration` and `lrJerk` is ignored everywhere, and that of `lrVelocity`
   everywhere except `AXIS_MOVE_VELOCITY` (CSP included). In CSP, `lrVelocity` or `lrAcceleration` 0 is an error.
+- `Ctrl.Scale` 0 is a configuration error (`DIAG_CONFIG_ERROR`), like a negative scale: before it was silently
+  changed to 1.0 in `Ctrl`. A bus master that fills the `Ctrl` block with zeros must write `Scale`.
 
 ### Documentation
 - Changing mode while moving: every command that needs another drive mode drops Enable Operation until the drive

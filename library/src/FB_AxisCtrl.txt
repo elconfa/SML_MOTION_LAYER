@@ -56,7 +56,12 @@ VAR
     otg          : FB_S7RTT_OTG;
 
     // -- command -----------------------------------------------
-    _eCmd, _eCmdOld : E_AXIS_CTRL;
+    _eCmd        : E_AXIS_CTRL;
+    _xCmdInvalid : BOOL;       // Ctrl.eCmd outside E_AXIS_CTRL (e.g. written by a bus master)
+    _xScaleErr   : BOOL;       // a scale in Ctrl is 0 or negative
+    _tEnable     : TIME;       // timeouts in use (Ctrl value, or the default when 0)
+    _tMode       : TIME;
+    _tStall      : TIME;
 
     // -- latch / pulse ----------------------------------------
     _bEnableReq  : BOOL;       // enable request (ENABLE/DISABLE)
@@ -105,7 +110,7 @@ VAR
     _xTpErr                                        : BOOL;   // TouchProbe error (parallel)
     _xInPos, _xCspErr                              : BOOL;   // _xCspErr latched
     _xCspFault                                     : BOOL;   // CSP error condition this cycle
-    _xActiveFault, _xAnyErr                        : BOOL;
+    _xAnyErr                                       : BOOL;
 
     // -- combined-state computation ---------------------------
     _eBase : E_AXIS_STATE;
@@ -150,6 +155,10 @@ END_IF
 // /input + guards
 //------------------------------------------------------------------------------
 _eCmd := Ctrl.eCmd;
+// a value outside E_AXIS_CTRL (a bus master can write any number) is a configuration
+// error and counts as AXIS_NULL: it must neither enable the drive nor start motion
+_xCmdInvalid := (_eCmd < AXIS_NULL) OR (_eCmd > AXIS_STOP);
+IF _xCmdInvalid THEN _eCmd := AXIS_NULL; END_IF
 
 // no restart by itself: after a quick stop, or an enable lost without being asked
 // for, a motion command still written in Ctrl.eCmd counts as AXIS_NULL until
@@ -165,13 +174,13 @@ IF _xCmdLock AND (_eCmd >= AXIS_HOME) AND (_eCmd <= AXIS_MOVE_CSP) THEN
     _eCmd := AXIS_NULL;
 END_IF
 
-IF Ctrl.Scale = 0.0 THEN Ctrl.Scale := 1.0; END_IF   // divide-by-zero guard
-
-// scales: a negative one is a configuration error (to invert the axis use the
-// drive polarity, 0x607E). Meanwhile the last valid scales stay in use: changing
-// sign during a CSP move would mirror Target_Position and make the axis jump.
-_xCfgErr := (Ctrl.Scale < 0.0) OR (Ctrl.VelocityScale < 0.0) OR (Ctrl.AccelerationScale < 0.0);
-IF NOT _xCfgErr THEN
+// scales: Scale 0 or a negative scale is a configuration error (to invert the axis
+// use the drive polarity, 0x607E). Meanwhile the last valid scales stay in use (1.0
+// before the first valid one, never a division by zero): changing sign during a CSP
+// move would mirror Target_Position and make the axis jump.
+_xScaleErr := (Ctrl.Scale <= 0.0) OR (Ctrl.VelocityScale < 0.0) OR (Ctrl.AccelerationScale < 0.0);
+_xCfgErr   := _xScaleErr OR _xCmdInvalid;
+IF NOT _xScaleErr THEN
     _lrScale := Ctrl.Scale;
     IF Ctrl.VelocityScale     > 0.0 THEN _lrVelScale := Ctrl.VelocityScale;     ELSE _lrVelScale := Ctrl.Scale; END_IF
     IF Ctrl.AccelerationScale > 0.0 THEN _lrAccScale := Ctrl.AccelerationScale; ELSE _lrAccScale := Ctrl.Scale; END_IF
@@ -191,6 +200,11 @@ IF    _eCmd = AXIS_DISABLE THEN _bEnableReq := FALSE;
 ELSIF _xReset              THEN IF _xPowerErr THEN _bEnableReq := FALSE; END_IF
 ELSIF _eCmd <> AXIS_NULL   THEN _bEnableReq := TRUE;
 END_IF
+
+// timeouts: 0 in Ctrl = the default
+_tEnable := SEL(Ctrl.EnableTimeout    > T#0S, T#500MS, Ctrl.EnableTimeout);
+_tMode   := SEL(Ctrl.ModeTimeout      > T#0S, T#2S,    Ctrl.ModeTimeout);
+_tStall  := SEL(Ctrl.HomeStallTimeout > T#0S, T#10S,   Ctrl.HomeStallTimeout);
 
 _xMotionEnable := _xEnabled AND Ctrl.xEmergencyStop;
 
@@ -226,6 +240,7 @@ END_IF
 //------------------------------------------------------------------------------
 inst_Power(
     Axis           := Axis,
+    tTimeOut       := _tEnable,
     xExecute       := _bEnableReq,
     xEmergencyStop := Ctrl.xEmergencyStop,
     xDone          => _xEnabled,
@@ -242,6 +257,8 @@ inst_Reset(
 
 inst_Home(
     Axis         := Axis,
+    tStallTimeout := _tStall,
+    tModeTimeOut  := _tMode,
     xEnable      := _xMotionEnable,
     xExecute     := (_eCmd = AXIS_HOME) AND NOT _xMotionLock,
     xReset       := _xReset,
@@ -253,6 +270,7 @@ IF _xHomeDone THEN _xHomedLatch := TRUE; END_IF
 
 inst_MoveAbs(
     Axis                   := Axis,
+    tModeTimeOut           := _tMode,
     xEnable                := _xMotionEnable,
     xExecute               := ((_eCmd = AXIS_MOVE_ABS) OR (_eCmd = AXIS_MOVE_REL)) AND NOT _xMotionLock,
     xReset                 := _xReset,
@@ -269,6 +287,7 @@ inst_MoveAbs(
 
 inst_MoveVel(
     Axis                   := Axis,
+    tModeTimeOut           := _tMode,
     xEnable                := _xMotionEnable,
     xExecute               := (_eCmd = AXIS_MOVE_VELOCITY) AND NOT _xMotionLock,
     xReset                 := _xReset,
@@ -281,6 +300,7 @@ inst_MoveVel(
 
 inst_Jog(
     Axis                   := Axis,
+    tModeTimeOut           := _tMode,
     xEnable                := _xMotionEnable,
     xExecute_Jog_F         := (_eCmd = AXIS_JOG_POS) AND NOT _xMotionLock,
     xExecute_Jog_R         := (_eCmd = AXIS_JOG_NEG) AND NOT _xMotionLock,
@@ -473,7 +493,7 @@ inst_Diag(
     xConfigError     := _xCfgErr,
     DiagCode         => State.DiagCode,
     DiagText         => State.DiagText,
-    xActiveFault     => _xActiveFault,
+    xActiveFault     => ,
     xActiveWarning   => ,
     FirstFaultCode   => State.FirstFaultCode,
     FirstFaultText   => State.FirstFaultText,
@@ -558,8 +578,6 @@ State.eState     := TO_INT(_eBase) + TO_INT(_eProg);   // combined state
 State.eCmdActive := _eCmd;
 State.xError     := _xAnyErr;
 State.xDone      := (_eProg = PROGRESS_DONE);
-
-_eCmdOld := _eCmd;
 
 // I_Axis read cache: what the properties and method results return
 _eItfProgress := State.eProgress;

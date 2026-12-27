@@ -21,6 +21,7 @@ buona. Fuori da questo protocollo la libreria è verificata solo contro un emula
 | `Scale` / `VelocityScale` / `AccelerationScale` | |
 | Metodo di homing (0x6098) | |
 | Opzioni di arresto (0x605A, 0x605B, 0x605C) | |
+| `EnableTimeout` / `ModeTimeout` / `HomeStallTimeout` (0 = predefinito), tempo che il drive impiega ad abilitarsi | |
 
 ## 2. Preparazione, senza potenza
 

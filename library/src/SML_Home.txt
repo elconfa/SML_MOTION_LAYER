@@ -34,6 +34,7 @@ VAR_INPUT
     xReset         : BOOL;           // Pulse: acknowledge error and return to idle
     diHomeOffset   : DINT;           // Home offset [encoder counts] - written to 0x607C
     tStallTimeout  : TIME := T#10S;  // Max time without position change before error
+    tModeTimeOut   : TIME := T#2S;   // Max time for the drive to show the homing mode (6)
 END_VAR
 VAR_OUTPUT
     xBusy  : BOOL; // Homing sequence in progress
@@ -79,7 +80,7 @@ CASE iState OF
         END_IF
 
     10: // Mode Switch - request Homing mode, write offset, re-enable operation
-        tonMode(IN := TRUE, PT := T#2S); // Mode switch should be nearly instantaneous
+        tonMode(IN := TRUE, PT := tModeTimeOut); // Mode switch should be nearly instantaneous
         Axis.ControlWord.4      := FALSE;       // Clear Start Homing bit before arming
         Axis.Modes_of_operation := 6;           // Request Homing mode
         Axis.Home_Offset        := diHomeOffset; // Write offset to 0x607C via PDO

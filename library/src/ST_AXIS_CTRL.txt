@@ -32,5 +32,9 @@ STRUCT
     StandstillVelocity : LREAL := 0.01;  // [units/s] |actual velocity| at or below = at rest (Info.xMoving)
     VelocityScale      : LREAL := 0.0;   // [drive velocity units per unit/s]; 0 = use Scale
     AccelerationScale  : LREAL := 0.0;   // [drive acceleration units per unit/s^2]; 0 = use Scale
+    // timeouts, 0 = default (a block filled with zeros keeps the defaults)
+    EnableTimeout      : TIME;           // per CiA402 enable transition; 0 = 500 ms
+    ModeTimeout        : TIME;           // drive showing a new mode of operation; 0 = 2 s
+    HomeStallTimeout   : TIME;           // homing without position change; 0 = 10 s
 END_STRUCT
 END_TYPE

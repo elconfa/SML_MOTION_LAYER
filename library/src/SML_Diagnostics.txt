@@ -107,15 +107,15 @@ ELSIF Axis.StatusWord.13 THEN
 
 ELSIF xPowerError THEN
     DiagCode := DIAG_POWER_ERROR;
-    DiagText := 'Power sequence error - SML_Power timed out';
+    DiagText := 'Power sequence error - SML_Power: enable timeout or fault while enabling';
 
 ELSIF xConfigError THEN
     DiagCode := DIAG_CONFIG_ERROR;
-    DiagText := 'Configuration error - negative scale in Ctrl';
+    DiagText := 'Configuration error - Ctrl: scale 0 or negative, or eCmd out of range';
 
 ELSIF xHomeError THEN
     DiagCode := DIAG_HOME_ERROR;
-    DiagText := 'Homing error - stall / timeout / abort';
+    DiagText := 'Homing error - stall, mode timeout, fault or enable lost';
 
 ELSIF xMoveError THEN
     DiagCode := DIAG_MOVE_ERROR;
