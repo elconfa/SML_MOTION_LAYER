@@ -17,10 +17,19 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   nothing raised bit 3 again: the drive stayed in Switched On while `Info.xEnabled` was TRUE and `eState` IDLE, also
   after `AXIS_RESET`, until the next motion command. Now the drive is left Operation Enabled in the mode it shows,
   as the leaf FBs already did when their own mode switch failed. Not when the new command switches mode itself.
+- `FB_AxisCtrl`: **step stop in CSP.** With `Data.lrVelocity` or `Data.lrAcceleration` 0 or negative the OTG
+  refused the limits and froze the setpoint: an axis moving in CSP stopped within one cycle. A negative velocity is
+  the likely case, left in `Data` by an `AXIS_MOVE_VELOCITY` in reverse. Now the sign is ignored; 0 is an error
+  (`DIAG_OTG_ERROR`, 26) and the OTG ramps the axis to rest with the last valid limits.
+- `FB_AxisCtrl`: a negative `Data.lrAcceleration` or `Data.lrDeceleration` reached the drive as a huge UDINT
+  (-1000 became 4294966296 in 0x6083/0x6084), with no error: the move ran at the drive's maximum. The sign is now
+  ignored.
 
 ### Changed (behavior)
 - `AXIS_HOME` is a level command, like the others: release it (another command, `AXIS_NULL`) before the drive
   reports homing attained and the homing is interrupted, without error, and `Info.xHomed` keeps its previous value.
+- The sign of `lrAcceleration`, `lrDeceleration` and `lrJerk` is ignored everywhere, and that of `lrVelocity`
+  everywhere except `AXIS_MOVE_VELOCITY` (CSP included). In CSP, `lrVelocity` or `lrAcceleration` 0 is an error.
 
 ## [1.0.0-rc.1] - 2026-12-26
 

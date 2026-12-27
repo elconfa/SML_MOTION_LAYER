@@ -32,10 +32,10 @@ Convenzione: **Ctrl** e **Data** le **scrivi tu** (app -> layer); **State** e **
 | Variabile | Tipo | Default | Significato |
 |---|---|---|---|
 | `lrTargetPosition` | LREAL | 0 | target [unita'] per MOVE_ABS/REL/CSP |
-| `lrVelocity` | LREAL | 10.0 | velocita' [unita'/s]; **con segno** per MOVE_VELOCITY |
-| `lrAcceleration` | LREAL | 1000.0 | accelerazione [unita'/s^2] |
-| `lrDeceleration` | LREAL | 1000.0 | decelerazione [unita'/s^2] |
-| `lrJerk` | LREAL | 10000.0 | jerk [unita'/s^3] — solo CSP/OTG |
+| `lrVelocity` | LREAL | 10.0 | velocita' [unita'/s]; **con segno** per MOVE_VELOCITY, altrove il segno e' ignorato |
+| `lrAcceleration` | LREAL | 1000.0 | accelerazione [unita'/s^2]; segno ignorato. CSP: anche la decelerazione |
+| `lrDeceleration` | LREAL | 1000.0 | decelerazione [unita'/s^2]; segno ignorato. Non usata in CSP |
+| `lrJerk` | LREAL | 10000.0 | jerk [unita'/s^3] — solo CSP/OTG; segno ignorato, 0 = nessun limite di jerk |
 
 ---
 

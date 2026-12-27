@@ -88,7 +88,7 @@ Imposti `Ctrl.eCmd` al valore voluto. La colonna "DONE quando" dice quando
 | `AXIS_MOVE_VELOCITY` | velocità continua (PV) | `lrVelocity` (con **segno**), `lrAcceleration`, `lrDeceleration` | velocità raggiunta | MC_MoveVelocity |
 | `AXIS_JOG_POS` | jog positivo (tenuto) | `lrVelocity` (magnitudo) | — (moto continuo) | MC_Jog + |
 | `AXIS_JOG_NEG` | jog negativo (tenuto) | `lrVelocity` (magnitudo) | — (moto continuo) | MC_Jog − |
-| `AXIS_MOVE_CSP` | inseguimento CSP+OTG jerk-limited | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrJerk` | traiettoria finita sul target e posizione reale entro `PositionWindow` | ri-targettabile **online** |
+| `AXIS_MOVE_CSP` | inseguimento CSP+OTG jerk-limited | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrJerk` (valori assoluti; `lrAcceleration` vale anche in frenata, `lrDeceleration` non è usata) | traiettoria finita sul target e posizione reale entro `PositionWindow` | ri-targettabile **online**; `lrVelocity` o `lrAcceleration` a 0 = errore 26, l'asse si ferma in rampa con gli ultimi limiti validi |
 | `AXIS_STOP` | Halt (decelerazione controllata) | — | asse fermo | MC_Halt; in PP il movimento interrotto viene annullato (il comando successivo non lo riprende); da CSP l'OTG rampa a 0 con `lrAcceleration`/`lrJerk`, bit di Halt spento |
 
 **Regole d'oro**
@@ -361,6 +361,7 @@ metti `eCmd` ad `AXIS_ENABLE` prima di correggere la scala.
 
 `Data`: `lrTargetPosition` [unità], `lrVelocity` [unità/s, con segno per PV],
 `lrAcceleration`, `lrDeceleration` [unità/s²], `lrJerk` [unità/s³, solo CSP].
+Solo la velocità di `AXIS_MOVE_VELOCITY` ha segno: altrove, e per accelerazioni e jerk, il segno è ignorato.
 
 ---
 

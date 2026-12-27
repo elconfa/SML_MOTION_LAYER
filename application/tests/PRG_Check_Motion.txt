@@ -2,7 +2,7 @@
    PRG_Check_Motion - regression checks: homing, PP, PV, jog, stop,
    command changes
 
-   Nineteen independent axes (FB_AxisCtrl + FB_CiA402_Emu) in parallel,
+   Twenty independent axes (FB_AxisCtrl + FB_CiA402_Emu) in parallel,
    one case each, on the shared cycle counter n (Scale 1: units = counts).
    Every chk* variable must end TRUE.
 
@@ -35,19 +35,21 @@
                                                  2 s mode timeout, no error)
                                                  chkHomeAbortNoErr: 16-19 still without error
                                                  at the end (past the 10 s stall timeout)
+    20  MOVE_ABS 100 with lrAcceleration and     chkPpNegAcc (sign ignored: 1000 written to
+        lrDeceleration -1000                     0x6083/0x6084, target reached)
 
    Development test bench, not part of the library.
    ============================================================ *)
 
 PROGRAM PRG_Check_Motion
 VAR
-    Axis  : ARRAY[1..19] OF OpenSML_Axis;
-    Ctrl  : ARRAY[1..19] OF ST_AXIS_CTRL;
-    Data  : ARRAY[1..19] OF ST_MOVE_DATA;
-    State : ARRAY[1..19] OF ST_AXIS_STATE;
-    Info  : ARRAY[1..19] OF ST_AXIS_INFO;
-    Ax    : ARRAY[1..19] OF FB_AxisCtrl;
-    Emu   : ARRAY[1..19] OF FB_CiA402_Emu;
+    Axis  : ARRAY[1..20] OF OpenSML_Axis;
+    Ctrl  : ARRAY[1..20] OF ST_AXIS_CTRL;
+    Data  : ARRAY[1..20] OF ST_MOVE_DATA;
+    State : ARRAY[1..20] OF ST_AXIS_STATE;
+    Info  : ARRAY[1..20] OF ST_AXIS_INFO;
+    Ax    : ARRAY[1..20] OF FB_AxisCtrl;
+    Emu   : ARRAY[1..20] OF FB_CiA402_Emu;
     i     : INT;
     n     : UDINT;
     tStart : TIME;
@@ -93,13 +95,14 @@ VAR
     chkHomeAbortStop   : BOOL;
     chkHomeAbortSwitch : BOOL;
     chkHomeAbortNoErr  : BOOL;
+    chkPpNegAcc        : BOOL;
 
     xTestDone : BOOL;
 END_VAR
 
 IF n = 0 THEN
     tStart := TIME();
-    FOR i := 1 TO 19 DO
+    FOR i := 1 TO 20 DO
         Ctrl[i].xSimulation    := FALSE;
         Ctrl[i].Scale          := 1.0;
         Ctrl[i].CycleTime      := 0.001;
@@ -115,7 +118,7 @@ IF n = 0 THEN
 END_IF
 IF NOT xTestDone THEN n := n + 1; END_IF
 IF n = 1 THEN
-    FOR i := 1 TO 19 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
+    FOR i := 1 TO 20 DO Ctrl[i].eCmd := AXIS_ENABLE; END_FOR
 END_IF
 
 // -- 1: homing with offset --------------------------------------
@@ -276,6 +279,16 @@ IF n = 2450 THEN
                         AND (Info[15].lrActualPosition = 200.0);
 END_IF
 
+// -- 20: negative acceleration and deceleration ----------------
+IF n = 200 THEN
+    Data[20].lrAcceleration := -1000.0; Data[20].lrDeceleration := -1000.0;
+    Data[20].lrTargetPosition := 100.0; Ctrl[20].eCmd := AXIS_MOVE_ABS;
+END_IF
+IF n = 1500 THEN
+    chkPpNegAcc := State[20].xDone AND NOT State[20].xError AND (Info[20].lrActualPosition = 100.0)
+                   AND (Axis[20].Profile_Acceleration = 1000) AND (Axis[20].Profile_Deceleration = 1000);
+END_IF
+
 // -- 16-19: homing interrupted by another command ---------------
 IF n = 200 THEN
     FOR i := 16 TO 19 DO Ctrl[i].eCmd := AXIS_HOME; END_FOR
@@ -309,7 +322,7 @@ IF (n >= 2500) AND xStallResolved THEN
 END_IF
 
 // -- axes and drives -------------------------------------------
-FOR i := 1 TO 19 DO
+FOR i := 1 TO 20 DO
     Ax[i](Axis := Axis[i], Ctrl := Ctrl[i], Data := Data[i], State := State[i], Info := Info[i]);
     Emu[i](Axis := Axis[i], lrCycleTime := Ctrl[i].CycleTime);
 END_FOR

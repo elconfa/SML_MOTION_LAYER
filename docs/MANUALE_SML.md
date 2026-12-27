@@ -88,7 +88,7 @@ Set `Ctrl.eCmd` to the value you want. The "DONE when" column tells you when
 | `AXIS_MOVE_VELOCITY` | continuous velocity (PV) | `lrVelocity` (**signed**), `lrAcceleration`, `lrDeceleration` | velocity reached | MC_MoveVelocity |
 | `AXIS_JOG_POS` | jog positive (held) | `lrVelocity` (magnitude) | — (continuous motion) | MC_Jog + |
 | `AXIS_JOG_NEG` | jog negative (held) | `lrVelocity` (magnitude) | — (continuous motion) | MC_Jog − |
-| `AXIS_MOVE_CSP` | CSP+OTG jerk-limited following | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrJerk` | trajectory ended on the target and actual position within `PositionWindow` | **online** re-targetable |
+| `AXIS_MOVE_CSP` | CSP+OTG jerk-limited following | `lrTargetPosition`, `lrVelocity`, `lrAcceleration`, `lrJerk` (magnitudes; `lrAcceleration` also brakes, `lrDeceleration` is not used) | trajectory ended on the target and actual position within `PositionWindow` | **online** re-targetable; `lrVelocity` or `lrAcceleration` 0 = error 26, the axis ramps to rest with the last valid limits |
 | `AXIS_STOP` | Halt (controlled deceleration) | — | axis stopped | MC_Halt; in PP the interrupted move is cancelled (the next command does not resume it); from CSP the OTG ramps to 0 with `lrAcceleration`/`lrJerk`, Halt bit off |
 
 **Golden rules**
@@ -358,6 +358,7 @@ correcting the scale if the axis must not move.
 
 `Data`: `lrTargetPosition` [units], `lrVelocity` [units/s, signed for PV],
 `lrAcceleration`, `lrDeceleration` [units/s²], `lrJerk` [units/s³, CSP only].
+Only the velocity of `AXIS_MOVE_VELOCITY` is signed: elsewhere, and for accelerations and jerk, the sign is ignored.
 
 ---
 

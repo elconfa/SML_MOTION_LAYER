@@ -32,10 +32,10 @@ Convention: **Ctrl** and **Data** are **written by you** (app -> layer); **State
 | Variable | Type | Default | Meaning |
 |---|---|---|---|
 | `lrTargetPosition` | LREAL | 0 | target [units] for MOVE_ABS/REL/CSP |
-| `lrVelocity` | LREAL | 10.0 | velocity [units/s]; **signed** for MOVE_VELOCITY |
-| `lrAcceleration` | LREAL | 1000.0 | acceleration [units/s^2] |
-| `lrDeceleration` | LREAL | 1000.0 | deceleration [units/s^2] |
-| `lrJerk` | LREAL | 10000.0 | jerk [units/s^3] — CSP/OTG only |
+| `lrVelocity` | LREAL | 10.0 | velocity [units/s]; **signed** for MOVE_VELOCITY, elsewhere the sign is ignored |
+| `lrAcceleration` | LREAL | 1000.0 | acceleration [units/s^2]; sign ignored. CSP: also the deceleration |
+| `lrDeceleration` | LREAL | 1000.0 | deceleration [units/s^2]; sign ignored. Not used in CSP |
+| `lrJerk` | LREAL | 10000.0 | jerk [units/s^3] — CSP/OTG only; sign ignored, 0 = no jerk limit |
 
 ---
 
