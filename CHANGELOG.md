@@ -12,6 +12,11 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
   `AXIS_MOVE_ABS` (no rising edge), and `AXIS_STOP` ended in a homing error 10 s later. Withdrawing the command
   during a homing, or during its mode switch, now interrupts it (bit 4 cleared, drive left in Operation Enabled):
   not done, not in error. DONE also needs the drive to show the homing mode (6).
+- `FB_AxisCtrl`: **drive left without torque.** `AXIS_MOVE_CSP` drops Enable Operation (bit 3) until the drive
+  shows mode 8. Left in that window (command released, `AXIS_STOP`, or an OTG error such as `lrAcceleration` 0),
+  nothing raised bit 3 again: the drive stayed in Switched On while `Info.xEnabled` was TRUE and `eState` IDLE, also
+  after `AXIS_RESET`, until the next motion command. Now the drive is left Operation Enabled in the mode it shows,
+  as the leaf FBs already did when their own mode switch failed. Not when the new command switches mode itself.
 
 ### Changed (behavior)
 - `AXIS_HOME` is a level command, like the others: release it (another command, `AXIS_NULL`) before the drive
