@@ -551,8 +551,14 @@ Ranges: **0** ok · **1..9** warning (motion continues) · **10..19** drive faul
 - **Right position, wrong speed or ramp** → the drive has its own velocity/acceleration units: set
   `Ctrl.VelocityScale` / `Ctrl.AccelerationScale`.
 - **CSP doesn't follow / strange trajectory** → `CycleTime` ≠ the real task period.
-- **Second PP move doesn't start** → it's discrete: re-trigger (go through `AXIS_NULL`) or use
-  `AXIS_MOVE_CSP` for online re-targeting.
+- **Second PP move doesn't start** → it's discrete: a new `lrTargetPosition` with `eCmd` still
+  `AXIS_MOVE_ABS` is not executed, and `State.xDone` stays TRUE for the previous target. Re-trigger
+  (go through `AXIS_NULL`) or use `AXIS_MOVE_CSP` for online re-targeting.
+- **Changing mode while moving** → a command that needs another drive mode (velocity, PP, homing,
+  CSP) drops Enable Operation until the drive shows the new mode, a few cycles. Meanwhile the drive
+  does not follow the motion: how much the axis slows depends on the drive (0x605C, Disable
+  operation option code). From `AXIS_MOVE_VELOCITY` to `AXIS_MOVE_REL`, for example, the axis does
+  not keep its speed. For continuous motion stay in one mode, or go through `AXIS_STOP`.
 - **In-position never TRUE (CSP)** → `PositionWindow` too tight.
 - **Touch-probe doesn't latch** → PDO 0x60B8/9/A/B not mapped, or DC not active.
 
@@ -637,8 +643,8 @@ in the task, force `xStartBtn := TRUE` and watch `iStep` advance 10→20→30→
 
 `PLC_APP.txt` is a **realistic**, importable example (not part of the library): piece
 measuring/sorting on a belt. Axis 1 = continuous belt (velocity + touch-probe), Axis 2 = positioner.
-It demonstrates: two axes, touch-probe, velocity→PP transition without stopping, a decision on the
-measurement, simultaneous motions, clean machine I/O.
+It demonstrates: two axes, touch-probe, velocity→PP transition (see "Changing mode while moving" in
+section 13), a decision on the measurement, simultaneous motions, clean machine I/O.
 
 ### B.1 Inputs / Outputs (integration)
 | Input (`PLC_APP.`) | Use |
@@ -671,10 +677,10 @@ measurement, simultaneous motions, clean machine I/O.
  30 belt VELOCITY + arm touch-probe
  40 wait for photocell COVERED → belt switches to relative PP (lrBeltMove)
     │  (if no piece for tIdle → 100 STANDBY)
- 50 wait for photocell CLEARED → measurement = |TP_falling − TP_rising|/Scale
+ 50 wait for photocell CLEARED and both captures confirmed → measurement = |TP_falling − TP_rising|/Scale
       ├─ measurement > threshold → belt stays in VELOCITY, go back to 30 IMMEDIATELY
       │                             (reject ejected and counted in PARALLEL, pipelining)
-      └─ measurement ≤ threshold → 70 wait for belt stopped → 75 wait+axis 2 forward to +400
+      └─ measurement ≤ threshold → 70 wait for belt stopped (and axis 2) → 75 wait+axis 2 forward to +400
                             → 80 wait for axis 2 → 85 wait+(axis 2→0 ∥ belt velocity) → 30
 
  100 STANDBY: belt decelerates and stops → 110 stopped

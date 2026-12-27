@@ -12,10 +12,13 @@
      Then at steady state:
        1. axis1 starts in velocity + arms the TouchProbe.
        2. a piece covers the photocell -> TouchProbe latches (rising); the belt
-          switches WITHOUT stopping from velocity to relative Profile Position
-          lrBeltMove (e.g. 500 mm).
-       3. the piece clears the photocell -> TouchProbe latches (falling); the
-          TouchProbe is stopped and the measurement = |falling - rising| / Scale.
+          switches from velocity to relative Profile Position lrBeltMove (e.g.
+          500 mm). The mode switch drops Enable Operation for a few cycles: how
+          much the belt slows meanwhile depends on the drive (0x605C), see
+          MANUALE_SML, "Changing mode while moving".
+       3. the piece clears the photocell -> TouchProbe latches (falling); once the
+          drive confirms both captures the TouchProbe is stopped and the
+          measurement = |falling - rising| / Scale.
        4a. measurement > threshold (lrThreshold): the belt KEEPS running in velocity;
            the piece, passing under the exit photocell (xExitPhotocell), is
            certified as ejected (it falls to the ground). The cycle restarts (no homing).
@@ -42,7 +45,9 @@
        rejected pieces (no actuator, the piece falls off the belt);
      - homing of the two axes performed by the drive's homing method;
      - HomeOffset in ENCODER COUNTS (converted from lrAx2Home * lrScale);
-     - axis2 moves (forward to lrAx2Fwd, return to lrAx2Zero) ABSOLUTE.
+     - axis2 moves (forward to lrAx2Fwd, return to lrAx2Zero) ABSOLUTE; between
+       two AXIS_MOVE_ABS axis2 goes through AXIS_NULL (a new target written to
+       the same command is not executed).
    ============================================================ *)
 
 PROGRAM PLC_APP
@@ -187,7 +192,7 @@ CASE iStep OF
 
     40: // wait for a piece (photocell covered); if none for tIdle -> standby
         IF xPhotocell THEN
-            // rising latched in HW; belt from velocity to relative PP, without stopping
+            // rising latched in HW; belt from velocity to relative PP (mode switch)
             GVL_AXIS.Data[nBelt].lrTargetPosition := lrBeltMove;
             GVL_AXIS.Data[nBelt].lrVelocity       := lrBeltVel;
             GVL_AXIS.Ctrl[nBelt].eCmd             := AXIS_MOVE_REL;
@@ -197,7 +202,10 @@ CASE iStep OF
         END_IF
 
     50: // wait for the piece to pass (photocell cleared) + measurement analysis
-        IF NOT xPhotocell THEN
+        // the drive reports the falling capture one or more cycles after the edge:
+        // read the values only once both captures are confirmed
+        IF NOT xPhotocell AND GVL_AXIS.Info[nBelt].xTouchProbeDoneR
+                          AND GVL_AXIS.Info[nBelt].xTouchProbeDoneF THEN
             lrLastMeasure := ABS(DINT_TO_LREAL(
                                  GVL_AXIS.Info[nBelt].TouchProbeFallingValue
                                - GVL_AXIS.Info[nBelt].TouchProbeRisingValue)) / lrScale;
@@ -216,8 +224,13 @@ CASE iStep OF
             END_IF
         END_IF
 
-    70: // GOOD: wait for the belt (PP) to have stopped
-        IF GVL_AXIS.State[nBelt].xDone THEN iStep := 75; END_IF
+    70: // GOOD: wait for the belt (PP) to have stopped, and for axis2 to have
+        // completed its previous return; then axis2 goes through AXIS_NULL
+        IF GVL_AXIS.State[nBelt].xDone
+           AND ((GVL_AXIS.Ctrl[nPos].eCmd <> AXIS_MOVE_ABS) OR GVL_AXIS.State[nPos].xDone) THEN
+            GVL_AXIS.Ctrl[nPos].eCmd := AXIS_NULL;
+            iStep := 75;
+        END_IF
 
     75: // short wait, then axis2 FORWARD to lrAx2Fwd (absolute, e.g. +400)
         IF tonWait.Q THEN
@@ -228,8 +241,11 @@ CASE iStep OF
             iStep := 80;
         END_IF
 
-    80: // wait for axis2 at the forward position
-        IF GVL_AXIS.State[nPos].xDone THEN iStep := 85; END_IF
+    80: // wait for axis2 at the forward position, then AXIS_NULL before the return
+        IF GVL_AXIS.State[nPos].xDone THEN
+            GVL_AXIS.Ctrl[nPos].eCmd := AXIS_NULL;
+            iStep := 85;
+        END_IF
 
     85: // short wait, then SIMULTANEOUSLY axis2 returns to 0 and belt in velocity
         IF tonWait.Q THEN

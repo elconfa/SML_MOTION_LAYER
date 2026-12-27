@@ -24,12 +24,26 @@ Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API ma
 - `FB_AxisCtrl`: a negative `Data.lrAcceleration` or `Data.lrDeceleration` reached the drive as a huge UDINT
   (-1000 became 4294966296 in 0x6083/0x6084), with no error: the move ran at the drive's maximum. The sign is now
   ignored.
+- `PLC_APP` (example): axis 2 never returned to 0. Its return was a second `AXIS_MOVE_ABS` without `AXIS_NULL` in
+  between, which is not executed (and reports DONE for the previous target). Axis 2 now goes through `AXIS_NULL`
+  before each move, and the forward move waits for the previous return to complete.
+- `PLC_APP` (example): the piece was measured as soon as the photocell cleared, before the drive confirmed the
+  falling capture: the measurement could use a stale value. It now waits for `Info.xTouchProbeDoneR` and
+  `Info.xTouchProbeDoneF`.
 
 ### Changed (behavior)
 - `AXIS_HOME` is a level command, like the others: release it (another command, `AXIS_NULL`) before the drive
   reports homing attained and the homing is interrupted, without error, and `Info.xHomed` keeps its previous value.
 - The sign of `lrAcceleration`, `lrDeceleration` and `lrJerk` is ignored everywhere, and that of `lrVelocity`
   everywhere except `AXIS_MOVE_VELOCITY` (CSP included). In CSP, `lrVelocity` or `lrAcceleration` 0 is an error.
+
+### Documentation
+- Changing mode while moving: every command that needs another drive mode drops Enable Operation until the drive
+  shows it, not only from CSP. The manual and `PLC_APP` promised a velocity→PP transition "without stopping": how
+  much the axis slows depends on the drive (0x605C). Manual section 13 and the hardware test (B11a) now say so.
+- A new `lrTargetPosition` written with `eCmd` still `AXIS_MOVE_ABS` is not executed and `State.xDone` stays TRUE for
+  the previous target: said in manual section 13; hardware test B7 goes through `AXIS_NULL`.
+- In CSP `lrAcceleration` also brakes and `lrDeceleration` is not used (manual section 3, API reference).
 
 ## [1.0.0-rc.1] - 2026-12-26
 

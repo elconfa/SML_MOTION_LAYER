@@ -90,11 +90,12 @@ Leggi nel manuale del drive le unità di questi oggetti. I costruttori non usano
 | B5 | `AXIS_HOME` | `eState` 406, `Info.xHomed` TRUE, posizione coerente con `HomeOffset` | |
 | B6 | `AXIS_NULL`, poi di nuovo `AXIS_HOME` | l'homing si ripete davvero, DONE solo alla fine | |
 | B6a | Avvia un homing che richiede corsa, poi `AXIS_STOP` a metà; `AXIS_NULL`; di nuovo con `AXIS_JOG_POS` al posto di `AXIS_STOP` | il drive interrompe l'homing (bit 4 a zero), nessun errore, `Info.xHomed` FALSE (o invariato se un homing era già riuscito). Poi di nuovo B5 | |
-| B7 | `AXIS_MOVE_ABS` a S, poi a 0 | `eState` 506 a posizione raggiunta, rampe corrette | |
+| B7 | `AXIS_MOVE_ABS` a S, `AXIS_NULL`, poi `AXIS_MOVE_ABS` a 0 | `eState` 506 a posizione raggiunta, rampe corrette | |
 | B8 | `AXIS_MOVE_REL` di S/4, quattro volte (con `AXIS_NULL` in mezzo) | posizione finale S, nessuna deriva | |
 | B9 | `AXIS_MOVE_ABS`, `AXIS_STOP` a metà, poi `AXIS_ENABLE` | si ferma e **non** riprende verso il vecchio target | |
 | B10 | `AXIS_MOVE_REL` dopo B9 | parte dalla posizione di arresto | |
 | B11 | `AXIS_MOVE_VELOCITY` a +V, poi `lrVelocity := -V` | `eState` 606 a regime, inversione con rampa | |
+| B11a | `AXIS_MOVE_VELOCITY` a +V, poi `AXIS_MOVE_REL` di S in moto | l'asse arriva al target, nessun errore. Annota quanto rallenta durante il cambio modo, e 0x605C | |
 | B12 | `AXIS_STOP`, poi `AXIS_ENABLE` | fermo, non riparte | |
 | B13 | **Jog lontano dalla posizione di abilitazione, `AXIS_STOP`, poi `AXIS_MOVE_CSP`** con target vicino | parte dalla posizione reale, **nessuno scatto** | |
 | B14 | `AXIS_MOVE_CSP` a S, nuovo target durante il moto | moto continuo, nessuna sovraelongazione, `Info.xInPosition` solo sul target | |
@@ -126,7 +127,8 @@ A velocità V, corsa libera nei due versi.
 - **Il rilascio di `xEmergencyStop` riabilita il drive**, con coppia ma senza moto: un comando di moto rimasto in `eCmd`
   viene ignorato finché `eCmd` non cambia. Se neanche la coppia deve tornare da sola, scrivi `AXIS_DISABLE` prima del
   rilascio.
-- **Passare dal CSP a un altro modo ad asse in moto** toglie Enable Operation mentre l'asse si muove. Passa da `AXIS_STOP`.
+- **Cambiare modo ad asse in moto** (qualunque modo, non solo il CSP) toglie Enable Operation mentre l'asse si muove,
+  finché il drive non mostra il nuovo modo. Come si comporta l'asse nel frattempo dipende da 0x605C. Passa da `AXIS_STOP`.
 - **`AXIS_DISABLE` in moto** toglie l'abilitazione: come si ferma l'asse dipende dal drive (0x605B, 0x605C).
 
 ## 8. Riportare l'esito

@@ -555,8 +555,14 @@ Fasce: **0** ok · **1..9** warning (il moto continua) · **10..19** fault del d
 - **Posizione giusta, velocità o rampa sbagliate** → il drive ha unità proprie per velocità/accelerazione:
   imposta `Ctrl.VelocityScale` / `Ctrl.AccelerationScale`.
 - **CSP non insegue / traiettoria strana** → `CycleTime` ≠ periodo reale del task.
-- **Secondo move PP non parte** → è discreto: ri-triggera (passa da `AXIS_NULL`) o
-  usa `AXIS_MOVE_CSP` per re-targeting online.
+- **Secondo move PP non parte** → è discreto: un nuovo `lrTargetPosition` con `eCmd` ancora
+  `AXIS_MOVE_ABS` non viene eseguito, e `State.xDone` resta TRUE per il target precedente.
+  Ri-triggera (passa da `AXIS_NULL`) o usa `AXIS_MOVE_CSP` per re-targeting online.
+- **Cambio modo ad asse in moto** → un comando che richiede un altro modo del drive (velocità, PP,
+  homing, CSP) toglie Enable Operation finché il drive non mostra il nuovo modo, per qualche ciclo.
+  Nel frattempo il drive non segue il moto: quanto rallenta l'asse dipende dal drive (0x605C,
+  Disable operation option code). Da `AXIS_MOVE_VELOCITY` ad `AXIS_MOVE_REL`, per esempio, l'asse
+  non mantiene la velocità. Per un moto continuo resta in un solo modo, o passa da `AXIS_STOP`.
 - **In posizione mai TRUE (CSP)** → `PositionWindow` troppo stretto.
 - **TouchProbe non latcha** → PDO 0x60B8/9/A/B non mappati, o DC non attivo.
 
@@ -643,7 +649,7 @@ avanzare 10→20→30→40→50→60→30… e `Info[1].lrActualPosition` oscill
 `PLC_APP.txt` è un esempio **realistico** e importabile (non parte della libreria):
 misura/selezione pezzi su nastro. Asse 1 = nastro continuo (velocity + TouchProbe),
 Asse 2 = posizionatore. Dimostra: due assi, TouchProbe, transizione velocity→PP
-senza fermarsi, decisione su misura, moti simultanei, I/O macchina puliti.
+(vedi "Cambio modo ad asse in moto" nella sezione 13), decisione su misura, moti simultanei, I/O macchina puliti.
 
 ### B.1 Ingressi / Uscite (integrazione)
 | Ingresso (`PLC_APP.`) | Uso |
@@ -676,10 +682,10 @@ senza fermarsi, decisione su misura, moti simultanei, I/O macchina puliti.
  30 nastro VELOCITY + arma TouchProbe
  40 attesa fotocellula COPERTA → nastro passa a PP relativo (lrBeltMove)
     │  (se nessun pezzo per tIdle → 100 STANDBY)
- 50 attesa fotocellula LIBERATA → misura = |TP_falling − TP_rising|/Scale
+ 50 attesa fotocellula LIBERATA e catture confermate → misura = |TP_falling − TP_rising|/Scale
       ├─ misura > soglia → nastro resta in VELOCITY, si torna a 30 SUBITO
       │                     (scarto espulso e contato in PARALLELO, pipelining)
-      └─ misura ≤ soglia → 70 attesa nastro fermo → 75 attesa+asse2 avanti a +400
+      └─ misura ≤ soglia → 70 attesa nastro fermo (e asse2) → 75 attesa+asse2 avanti a +400
                             → 80 attesa asse2 → 85 attesa+(asse2→0 ∥ nastro velocity) → 30
 
  100 STANDBY: nastro decelera e ferma → 110 fermo

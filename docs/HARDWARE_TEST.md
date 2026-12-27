@@ -89,11 +89,12 @@ Look up the units of these objects in the drive manual. Not every vendor uses co
 | B5 | `AXIS_HOME` | `eState` 406, `Info.xHomed` TRUE, position consistent with `HomeOffset` | |
 | B6 | `AXIS_NULL`, then `AXIS_HOME` again | homing really runs again, DONE only at the end | |
 | B6a | Start a homing that needs travel, then `AXIS_STOP` halfway; `AXIS_NULL`; again with `AXIS_JOG_POS` instead of `AXIS_STOP` | the drive stops homing (bit 4 cleared), no error, `Info.xHomed` FALSE (or unchanged if a homing had already completed). Then B5 again | |
-| B7 | `AXIS_MOVE_ABS` to S, then to 0 | `eState` 506 on position, correct ramps | |
+| B7 | `AXIS_MOVE_ABS` to S, `AXIS_NULL`, then `AXIS_MOVE_ABS` to 0 | `eState` 506 on position, correct ramps | |
 | B8 | `AXIS_MOVE_REL` of S/4, four times (with `AXIS_NULL` in between) | final position S, no drift | |
 | B9 | `AXIS_MOVE_ABS`, `AXIS_STOP` halfway, then `AXIS_ENABLE` | stops and does **not** resume toward the old target | |
 | B10 | `AXIS_MOVE_REL` after B9 | starts from the stop position | |
 | B11 | `AXIS_MOVE_VELOCITY` at +V, then `lrVelocity := -V` | `eState` 606 at speed, ramped reversal | |
+| B11a | `AXIS_MOVE_VELOCITY` at +V, then `AXIS_MOVE_REL` of S while moving | the axis reaches the target, no error. Write down how much it slows during the mode switch, and 0x605C | |
 | B12 | `AXIS_STOP`, then `AXIS_ENABLE` | at rest, does not start again | |
 | B13 | **Jog away from the position where the axis was enabled, `AXIS_STOP`, then `AXIS_MOVE_CSP`** to a near target | starts from the actual position, **no jump** | |
 | B14 | `AXIS_MOVE_CSP` to S, new target during the move | continuous motion, no overshoot, `Info.xInPosition` only on the target | |
@@ -124,7 +125,8 @@ At velocity V, with free travel in both directions.
   it is not valid.
 - **Releasing `xEmergencyStop` enables the drive again**, with torque but no motion: a motion command left in `eCmd` is
   ignored until `eCmd` changes. If torque must not come back by itself either, write `AXIS_DISABLE` before the release.
-- **Changing from CSP to another mode while moving** drops Enable Operation with the axis moving. Go through `AXIS_STOP`.
+- **Changing mode while moving** (any mode, not only CSP) drops Enable Operation with the axis moving, until the drive
+  shows the new mode. How the axis behaves meanwhile depends on 0x605C. Go through `AXIS_STOP`.
 - **`AXIS_DISABLE` while moving** removes the enable: how the axis stops depends on the drive (0x605B, 0x605C).
 
 ## 8. Reporting the result
