@@ -2,7 +2,7 @@
 
 # SML — Library (reusable core)
 
-> Already compiled in [`../binaries/`](../binaries/README.md). This page is for building it from the sources.
+> `v1.0.0-rc.2` is source only: this page is for building the library. Installing it: [`../binaries/`](../binaries/README.md).
 
 The **library** component of the Motion Layer: reusable objects only — **no instances, no machine
 configuration, no PROGRAMs**. Package it as a *CoDeSys Library* / *TwinCAT Library*, then reference it
@@ -21,7 +21,7 @@ object references `MAX_AXIS`, the instance GVLs, or any application file in code
 | Title | `SML` |
 | Subtitle | SoftMotion Light — CiA402 Motion Layer |
 | Namespace | `SML` |
-| Version | `0.99.1.0` (= `v1.0.0-rc.1`: execution FBs field-proven, layer on top simulation-tested) |
+| Version | `0.99.2.0` (= `v1.0.0-rc.2`: execution FBs field-proven, layer on top simulation-tested) |
 | Company / Author | *(set your own)* |
 | License | GPL-3.0 (see [`../LICENSE`](../LICENSE)) |
 | Placeholder | leave default (or `SML, * (SML)`) |
@@ -111,7 +111,7 @@ exist as **child objects**:
 ---
 
 > **Verified** on CODESYS V3.5 SP18 Patch 3 with an automated headless build: the library checks with 0 errors
-> and 0 warnings, installs as `SML, 0.99.1.0 (Elconfa)`, and `application/starter` compiles against it with the `SML.`
+> and 0 warnings, installs as `SML, 0.99.2.0 (Elconfa)`, and `application/starter` compiles against it with the `SML.`
 > prefix (types, enums, `I_Axis`, and the `qualified_only` constants `SML.GVL_SML_CONST.*`).
 >
 > **Verified** on TwinCAT 3.1 build 4026.29: library and application compile with 0 errors, and all the regression
@@ -134,7 +134,7 @@ exist as **child objects**:
 
 ## Versioning
 
-The pre-release `0.99.1.0` reflects the split described in the root README ("Maturity & safety"): the CiA402 execution FBs have
+The pre-release `0.99.2.0` reflects the split described in the root README ("Maturity & safety"): the CiA402 execution FBs have
 years of field use behind them, while `FB_AxisCtrl` and the multi-axis and MAPPING layers around them are so far
 only simulation-tested. Bump the minor for additive changes, the patch for fixes; reserve `1.0.0` for the first
 release whose full stack has been validated on hardware.

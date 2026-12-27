@@ -20,9 +20,10 @@ motion del produttore sotto.
 ![Field record](https://img.shields.io/badge/execution%20FBs-3%20machines%20%C2%B7%206%20axes%20in%20production-success)
 ![Status](https://img.shields.io/badge/layer%20on%20top-simulation--tested-yellow)
 
-> **Pre-release `v1.0.0-rc.1`.** Verificata solo contro un emulatore di drive: la `v1.0.0` aspetta le prime prove su un asse
-> vero. Librerie compilate per le due piattaforme: [`binaries/`](binaries/README.it.md). I sorgenti sono export Structured
-> Text (`.txt`): [`docs/IMPORT_CHECKLIST.it.md`](docs/IMPORT_CHECKLIST.it.md).
+> **Pre-release `v1.0.0-rc.2`.** Verificata solo contro un emulatore di drive: la `v1.0.0` aspetta le prime prove su un asse
+> vero. Questa pre-release contiene **solo i sorgenti**: la libreria si crea da `library/src`
+> ([`library/README.it.md`](library/README.it.md)). I sorgenti sono export Structured Text (`.txt`):
+> [`docs/IMPORT_CHECKLIST.it.md`](docs/IMPORT_CHECKLIST.it.md).
 
 ---
 
@@ -139,14 +140,14 @@ Elenco completo variabili: [`docs/API_Reference.it.md`](docs/API_Reference.it.md
 | `application/examples/` | `FB_AxisCycleDemo`, `PLC_APP` (la macchina a 2 assi) |
 | `application/tests/` | banchi di simulazione (emulatore CiA402) |
 | `docs/` | [riferimento API](docs/API_Reference.it.md), manuale, guida collegamento I/O, checklist, [protocollo di prova hardware](docs/HARDWARE_TEST.it.md), nota di design |
-| `binaries/` | librerie compilate CoDeSys e TwinCAT — [README](binaries/README.it.md) |
+| `binaries/` | posto delle librerie compilate, nessuna in questa pre-release — [README](binaries/README.it.md) |
 
 ---
 
 ## Avvio rapido
 
-1. Installa la **libreria** compilata per la tua piattaforma e aggiungila al progetto: [`binaries/`](binaries/README.it.md).
-   Puoi anche crearla dai sorgenti ([`library/README.it.md`](library/README.it.md)).
+1. Crea la **libreria** per la tua piattaforma dai sorgenti ([`library/README.it.md`](library/README.it.md)), installala e
+   aggiungila al progetto ([`binaries/`](binaries/README.it.md)).
 2. Crea i tre oggetti dell'[applicazione starter](application/starter/README.md) e imposta `GVL_App.MAX_AXIS`.
 3. Metti `MAIN` in un task ciclico.
 4. Mappa `GVL_AXIS.Axis[n]` sui PDO del drive — vedi [`docs/GUIDA_IO_Linking.it.md`](docs/GUIDA_IO_Linking.it.md).

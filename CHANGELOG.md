@@ -3,7 +3,16 @@
 All notable changes to SML_MOTION_LAYER are listed here.
 Versions follow [Semantic Versioning](https://semver.org/); until 1.0 the API may still change.
 
-## [Unreleased]
+## [1.0.0-rc.2] - 2026-12-27
+
+Pre-release, **source only**. Verified in simulation on CODESYS and TwinCAT (146 checks against a CiA402 emulator); no
+test on a real drive yet. Fixes defects found in a review of rc.1: a homing interrupted by another command no longer
+counts as done, and leaving CSP during its mode switch no longer leaves the drive without torque.
+
+### Removed
+- The compiled libraries of rc.1 are no longer in `binaries/`: they do not contain the fixes below. Build the library
+  from `library/src` (version `0.99.2.0`). The rc.1 files remain attached to the `v1.0.0-rc.1` release.
+
 
 ### Fixed
 - `SML_Home`: **false home.** A homing interrupted by another command (`AXIS_JOG_*`, `AXIS_MOVE_*`, `AXIS_STOP`)
